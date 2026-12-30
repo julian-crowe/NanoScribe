@@ -24,15 +24,15 @@ Runs completely locally on your device with **zero internet access**, powered by
 
 <div align="center">
 
-<a href="docs/assets/android-example-1.jpg"><img src="docs/assets/android-example-1.jpg" width="240" alt="NanoScribe Android floating button" /></a>
-&nbsp;&nbsp;&nbsp;
-<a href="docs/assets/android-example-2.jpg"><img src="docs/assets/android-example-2.jpg" width="240" alt="NanoScribe Android active dictation" /></a>
+<video src="https://raw.githubusercontent.com/julian-crowe/NanoScribe/main/docs/assets/android-demo.mp4" width="320" controls muted playsinline></video>
+
+<sub><i>Android Demo — <a href="docs/assets/android-demo.mp4">open video</a></i></sub>
 
 <br /><br />
 
 <a href="docs/assets/windows-example-1.png"><img src="docs/assets/windows-example-1.png" width="640" alt="NanoScribe Windows 11 dictation" /></a>
 
-<sub><i>Click any screenshot to view full resolution.</i></sub>
+<sub><i>Windows 11 — click screenshot to view full resolution.</i></sub>
 
 </div>
 

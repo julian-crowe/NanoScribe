@@ -31,6 +31,7 @@
 !docs/assets/
 !docs/assets/*.png
 !docs/assets/*.jpg
+!docs/assets/*.mp4
 
 # Setup scripts
 !scripts/
