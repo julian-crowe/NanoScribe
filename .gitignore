@@ -26,6 +26,12 @@
 !.github/workflows/
 !.github/workflows/*.yml
 
+# Public README showcase assets (keeps private images/ folder excluded)
+!docs/
+!docs/assets/
+!docs/assets/*.png
+!docs/assets/*.jpg
+
 # Setup scripts
 !scripts/
 !scripts/*.ps1

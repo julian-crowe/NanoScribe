@@ -1,7 +1,15 @@
+<div align="center">
+
+<img src="docs/assets/logo.png" width="96" alt="NanoScribe Logo" />
+
+<br />
+
 # NanoScribe
 
 **Fast, 100% offline AI voice dictation for Android and Windows 11.**
 Runs completely locally on your device with **zero internet access**, powered by [Dmytro Karaush's `tinyasr`](https://github.com/dkaraush/tinyasr).
+
+</div>
 
 - **Zero Internet Access:** Android declares **no `INTERNET` permission** at all (enforced offline by the OS kernel); Windows makes zero network calls. Your voice never leaves your device.
 - **Instant On-Device Speed:** Quantized INT4 Zipformer2 with ARM64 (`NEON` / `dotprod` / `i8mm`) and x64 (`AVX2` / `AVX-VNNI`) SIMD kernels—streams while you speak and finishes in milliseconds.
@@ -12,7 +20,25 @@ Runs completely locally on your device with **zero internet access**, powered by
 
 ---
 
-## Android App (`app/`)
+## App Showcase
+
+<div align="center">
+
+<a href="docs/assets/android-example-1.jpg"><img src="docs/assets/android-example-1.jpg" width="240" alt="NanoScribe Android floating button" /></a>
+&nbsp;&nbsp;&nbsp;
+<a href="docs/assets/android-example-2.jpg"><img src="docs/assets/android-example-2.jpg" width="240" alt="NanoScribe Android active dictation" /></a>
+
+<br /><br />
+
+<a href="docs/assets/windows-example-1.png"><img src="docs/assets/windows-example-1.png" width="640" alt="NanoScribe Windows 11 dictation" /></a>
+
+<sub><i>Click any screenshot to view full resolution.</i></sub>
+
+</div>
+
+---
+
+## Android App
 
 NanoScribe floats a compact circular button over your existing keyboard (Gboard, SwiftKey, Samsung Keyboard, etc.) whenever a text box and keyboard are open—tap to speak, tap `✓` to insert.
 
@@ -45,7 +71,7 @@ When an APK is installed from a browser or file manager, Android 13+ locks Acces
 
 ---
 
-## Windows 11 App (`windows/`)
+## Windows 11 App
 
 A lightweight `.NET 10` WPF desktop utility that stays quietly in the system tray with a minimal bottom-center HUD pill above your primary taskbar.
 
