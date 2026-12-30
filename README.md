@@ -22,13 +22,9 @@ Runs completely locally on your device with **zero internet access**, powered by
 
 ## App Showcase
 
+https://github.com/user-attachments/assets/dad8a3c1-623c-4730-8626-200e9f40809d
+
 <div align="center">
-
-<video src="https://raw.githubusercontent.com/julian-crowe/NanoScribe/main/docs/assets/android-demo.mp4" width="320" controls muted playsinline></video>
-
-<sub><i>Android Demo — <a href="docs/assets/android-demo.mp4">open video</a></i></sub>
-
-<br /><br />
 
 <a href="docs/assets/windows-example-1.png"><img src="docs/assets/windows-example-1.png" width="640" alt="NanoScribe Windows 11 dictation" /></a>
 
