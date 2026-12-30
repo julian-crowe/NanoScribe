@@ -1,0 +1,13 @@
+<Application x:Class="NanoScribe.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <SolidColorBrush x:Key="BgDark" Color="#0E141C" />
+        <SolidColorBrush x:Key="CardDark" Color="#161F2B" />
+        <SolidColorBrush x:Key="AccentCyan" Color="#1EE3FF" />
+        <SolidColorBrush x:Key="AccentTeal" Color="#0097B8" />
+        <SolidColorBrush x:Key="TextPrimary" Color="#EFF6FA" />
+        <SolidColorBrush x:Key="TextSecondary" Color="#9FB4C4" />
+    </Application.Resources>
+</Application>

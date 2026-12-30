@@ -1,0 +1,68 @@
+# ==============================================================================
+# Strict Allowlist .gitignore
+# Everything is ignored by default so private screenshots, local configs,
+# compiled binaries, build caches, and large model weights can never slip in.
+# ==============================================================================
+*
+
+# Root project files
+!.gitignore
+!README.md
+!LICENSE
+!build.gradle.kts
+!settings.gradle.kts
+!gradle.properties
+!gradlew
+!gradlew.bat
+
+# Gradle wrapper
+!gradle/
+!gradle/wrapper/
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/wrapper/gradle-wrapper.properties
+
+# GitHub Actions workflows
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
+
+# Setup scripts
+!scripts/
+!scripts/*.ps1
+!scripts/*.sh
+
+# Android application source (excludes build/, .cxx/, assets/*.gz, jniLibs/)
+!app/
+!app/build.gradle.kts
+!app/proguard-rules.pro
+!app/src/
+!app/src/main/
+!app/src/main/AndroidManifest.xml
+!app/src/main/cpp/
+!app/src/main/cpp/CMakeLists.txt
+!app/src/main/cpp/*.cpp
+!app/src/main/cpp/*.h
+!app/src/main/java/
+!app/src/main/java/**/
+!app/src/main/java/**/*.kt
+!app/src/main/res/
+!app/src/main/res/**/
+!app/src/main/res/**/*.xml
+
+# Windows 11 application source (excludes bin/, obj/, publish/, target/)
+!windows/
+!windows/native-dll/
+!windows/native-dll/Cargo.toml
+!windows/native-dll/src/
+!windows/native-dll/src/*.rs
+!windows/NanoScribe/
+!windows/NanoScribe/NanoScribe.csproj
+!windows/NanoScribe/nanoscribe.ico
+!windows/NanoScribe/*.xaml
+!windows/NanoScribe/*.cs
+!windows/NanoScribe/Asr/
+!windows/NanoScribe/Asr/*.cs
+!windows/NanoScribe/Audio/
+!windows/NanoScribe/Audio/*.cs
+!windows/NanoScribe/Win32/
+!windows/NanoScribe/Win32/*.cs

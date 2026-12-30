@@ -1,0 +1,201 @@
+<Window x:Class="NanoScribe.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NanoScribe"
+        Icon="nanoscribe.ico"
+        Width="540"
+        Height="680"
+        MinWidth="480"
+        MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="#0E141C"
+        Foreground="#EFF6FA"
+        FontFamily="Segoe UI Variable Text, Segoe UI">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28,24,28,24">
+
+            <!-- Header with NanoScribe Vector Logo -->
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,22">
+                <Viewbox Width="48" Height="48" Margin="0,0,14,0">
+                    <Canvas Width="108" Height="108">
+                        <Ellipse Width="104" Height="104" Canvas.Left="2" Canvas.Top="2" Fill="#FFFFFF" />
+                        <Path Fill="#00C8F5" Data="M21.0,42.5 A35.0,35.0 0 0 1 59.5,18.8 L54.2,24.8 A28.5,28.5 0 0 0 26.8,41.0 Z" />
+                        <Path Fill="#0072B5" Data="M62.5,19.4 A35.0,35.0 0 0 1 87.0,42.5 L81.2,41.0 A28.5,28.5 0 0 0 59.5,23.8 Z" />
+                        <Path Fill="#00C8F5" Data="M87.0,65.5 A35.0,35.0 0 0 1 48.5,89.2 L53.8,83.2 A28.5,28.5 0 0 0 81.2,67.0 Z" />
+                        <Path Fill="#0072B5" Data="M45.5,88.6 A35.0,35.0 0 0 1 21.0,65.5 L26.8,67.0 A28.5,28.5 0 0 0 48.5,84.2 Z" />
+                        <Path Fill="#00C4F4" Data="M21.2,44.4 Q19.0,54.0 21.2,63.6 L24.6,64.4 Q22.4,54.0 24.6,43.6 Z" />
+                        <Path Fill="#0077BC" Data="M26.2,43.2 Q23.8,54.0 26.2,64.8 L29.2,63.8 Q27.4,54.0 29.2,44.2 Z" />
+                        <Path Fill="#00C4F4" Data="M86.8,44.4 Q89.0,54.0 86.8,63.6 L83.4,64.4 Q85.6,54.0 83.4,43.6 Z" />
+                        <Path Fill="#0077BC" Data="M81.8,43.2 Q84.2,54.0 81.8,64.8 L78.8,63.8 Q80.6,54.0 78.8,44.2 Z" />
+                        <Path Stroke="#00B8EE" StrokeThickness="3.0" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Data="M28.6,54.0 L32.2,54.0 C33.8,54.0 34.8,47.8 36.2,47.8 C37.8,47.8 38.6,62.4 40.2,62.4 C41.8,62.4 42.6,41.4 44.2,41.4 C45.8,41.4 46.6,73.2 48.2,73.2 C49.8,73.2 50.8,34.8 52.4,34.8 C54.0,34.8 54.8,63.2 56.4,63.2 C58.0,63.2 58.8,49.0 60.4,49.0 C61.8,49.0 62.6,58.2 64.0,58.2 C65.4,58.2 66.2,54.0 68.0,54.0 L79.4,54.0" />
+                        <Rectangle Canvas.Left="57.5" Canvas.Top="37.0" Width="10.2" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#0072B5" />
+                        <Rectangle Canvas.Left="57.5" Canvas.Top="42.5" Width="17.6" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#00D2FF" />
+                        <Rectangle Canvas.Left="63.5" Canvas.Top="47.8" Width="8.2" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#0072B5" />
+                        <Rectangle Canvas.Left="65.9" Canvas.Top="57.4" Width="8.6" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#0072B5" />
+                        <Rectangle Canvas.Left="59.9" Canvas.Top="62.8" Width="14.6" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#00D2FF" />
+                        <Rectangle Canvas.Left="55.1" Canvas.Top="68.2" Width="13.2" Height="3.4" RadiusX="1.7" RadiusY="1.7" Fill="#0072B5" />
+                    </Canvas>
+                </Viewbox>
+
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="NanoScribe" FontSize="24" FontWeight="SemiBold" Foreground="#EFF6FA" />
+                    <TextBlock x:Name="TxtStatus"
+                               Text="Windows Speech To Text based on TinyASR • Loading model…"
+                               FontSize="12.5"
+                               Foreground="#9FB4C4"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Hotkey Test Card -->
+            <Border Background="#161F2B" CornerRadius="14" BorderBrush="#281EE3FF" BorderThickness="1" Padding="20" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="Test your dictation shortcut" FontSize="17" FontWeight="SemiBold" Foreground="#EFF6FA" HorizontalAlignment="Center" />
+                    <TextBlock Text="Hold Ctrl + Win while you speak, then release to paste into any focused text box."
+                               FontSize="13"
+                               Foreground="#9FB4C4"
+                               TextWrapping="Wrap"
+                               TextAlignment="Center"
+                               Margin="0,6,0,16" />
+
+                    <!-- Live Keycaps -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,16">
+                        <Border x:Name="KeyCtrl"
+                                Width="74"
+                                Height="56"
+                                CornerRadius="10"
+                                Background="#1D2836"
+                                BorderBrush="#389FB4C4"
+                                BorderThickness="1.5"
+                                Margin="0,0,10,0">
+                            <TextBlock x:Name="KeyCtrlText"
+                                       Text="Ctrl"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#EFF6FA"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+
+                        <TextBlock Text="+" FontSize="20" Foreground="#9FB4C4" VerticalAlignment="Center" Margin="0,0,10,0" />
+
+                        <Border x:Name="KeyWin"
+                                Width="74"
+                                Height="56"
+                                CornerRadius="10"
+                                Background="#1D2836"
+                                BorderBrush="#389FB4C4"
+                                BorderThickness="1.5">
+                            <TextBlock x:Name="KeyWinText"
+                                       Text="Win"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#EFF6FA"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                    </StackPanel>
+
+                    <TextBlock Text="Click inside the box below, hold Ctrl + Win, speak, and release:"
+                               FontSize="12"
+                               Foreground="#9FB4C4"
+                               Margin="0,0,0,8" />
+
+                    <TextBox x:Name="TestTextBox"
+                             Height="96"
+                             Background="#101720"
+                             Foreground="#EFF6FA"
+                             CaretBrush="#1EE3FF"
+                             BorderBrush="#381EE3FF"
+                             BorderThickness="1"
+                             Padding="10"
+                             FontSize="14"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                </StackPanel>
+            </Border>
+
+            <!-- Settings Card -->
+            <Border Background="#161F2B" CornerRadius="14" BorderBrush="#281EE3FF" BorderThickness="1" Padding="18">
+                <StackPanel>
+                    <TextBlock Text="Settings" FontSize="15" FontWeight="SemiBold" Foreground="#EFF6FA" Margin="0,0,0,12" />
+
+                    <TextBlock Text="Microphone" FontSize="12.5" Foreground="#9FB4C4" Margin="0,0,0,6" />
+                    <ComboBox x:Name="MicComboBox"
+                              Height="34"
+                              Margin="0,0,0,14"
+                              SelectionChanged="MicComboBox_SelectionChanged" />
+
+                    <TextBlock Text="Language (100% Offline)" FontSize="12.5" Foreground="#9FB4C4" Margin="0,0,0,6" />
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="LangComboBox"
+                                  Grid.Column="0"
+                                  Height="34"
+                                  SelectionChanged="LangComboBox_SelectionChanged" />
+                        <Button x:Name="BtnImportPack"
+                                Grid.Column="1"
+                                Content="Import Pack…"
+                                Height="34"
+                                Margin="8,0,0,0"
+                                Padding="12,0"
+                                Background="#0097B8"
+                                Foreground="#FFFFFF"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Click="BtnImportPack_Click" />
+                        <Button x:Name="BtnRemovePack"
+                                Grid.Column="2"
+                                Content="Remove"
+                                Height="34"
+                                Margin="6,0,0,0"
+                                Padding="10,0"
+                                Background="#263242"
+                                Foreground="#EFF6FA"
+                                BorderThickness="0"
+                                Cursor="Hand"
+                                Visibility="Collapsed"
+                                Click="BtnRemovePack_Click" />
+                    </Grid>
+
+                    <TextBlock FontSize="11.5" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,14">
+                        <Run Text="NanoScribe never connects to the internet. To add any of 75 languages, download a .tzf.gz pack in your browser and click Import Pack above: " />
+                        <Hyperlink Foreground="#1EE3FF" NavigateUri="https://github.com/dkaraush/tinyasr/tree/main/models" RequestNavigate="ModelsLink_RequestNavigate">
+                            <Run Text="Download TinyASR language packs (GitHub) ↗" />
+                        </Hyperlink>
+                    </TextBlock>
+
+                    <CheckBox x:Name="ChkSoundFeedback"
+                              Content="Play subtle ping on hotkey press &amp; release"
+                              IsChecked="True"
+                              Foreground="#EFF6FA"
+                              FontSize="13"
+                              Margin="0,0,0,10"
+                              Checked="ChkSoundFeedback_Changed"
+                              Unchecked="ChkSoundFeedback_Changed" />
+
+                    <CheckBox x:Name="ChkStartWithWindows"
+                              Content="Start NanoScribe automatically with Windows"
+                              Foreground="#EFF6FA"
+                              FontSize="13"
+                              Checked="ChkStartWithWindows_Changed"
+                              Unchecked="ChkStartWithWindows_Changed" />
+
+                    <TextBlock Text="Closing this window keeps NanoScribe running in the system tray with the bottom dictation pill ready."
+                               FontSize="11.5"
+                               Foreground="#7A93A8"
+                               TextWrapping="Wrap"
+                               Margin="0,12,0,0" />
+                </StackPanel>
+            </Border>
+
+        </StackPanel>
+    </ScrollViewer>
+</Window>
