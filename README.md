@@ -22,7 +22,7 @@ Runs completely locally on your device with **zero internet access**, powered by
 
 | Android | Windows 11 |
 | :---: | :---: |
-| https://github.com/user-attachments/assets/dad8a3c1-623c-4730-8626-200e9f40809d | <a href="docs/assets/windows-example-3.png"><img src="docs/assets/windows-example-3.png" width="520" alt="NanoScribe Windows 11 dictation" /></a><br /><sub><i>Click screenshot to view full resolution.</i></sub> |
+| https://github.com/user-attachments/assets/dad8a3c1-623c-4730-8626-200e9f40809d | https://github.com/user-attachments/assets/343aae59-f522-41d9-bc28-2baee6676b9b |
 
 ---
 
