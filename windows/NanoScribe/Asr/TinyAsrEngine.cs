@@ -146,7 +146,7 @@ public sealed class TinyAsrEngine : IDisposable
         return tcs.Task;
     }
 
-    public Task<bool> StartSessionAsync()
+    public Task<bool> StartSessionAsync(string? customWords = null)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(() =>
@@ -174,6 +174,11 @@ public sealed class TinyAsrEngine : IDisposable
                 LastError = $"tinyasr_session_new failed: {TinyAsrNative.ErrToString(err)}";
                 tcs.TrySetResult(false);
                 return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(customWords))
+            {
+                TinyAsrNative.tinyasr_session_set_context(_sessionPtr, null, customWords, null, 1.3f);
             }
             tcs.TrySetResult(true);
         });

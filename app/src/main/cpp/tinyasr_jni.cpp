@@ -6,8 +6,11 @@
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+#include <algorithm>
 #include <android/log.h>
 #include <string>
+#include <vector>
 
 #include "tinyasr.h"
 
@@ -15,56 +18,82 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
-static int pin_current_thread_to_big_cores() {
-    int cap[CPU_SETSIZE];
-    int n = 0;
-    int max_cap = 0;
-    int big = 0;
+struct CpuCore {
+    int id;
+    int capacity;
+};
 
-    for (; n < CPU_SETSIZE; n++) {
+/**
+ * Hardware-adaptive CPU topology detector & thread pinner.
+ * - Backward compatible: handles 1-core/2-core devices and kernels without cpu_capacity.
+ * - Optimal on modern big.LITTLE / tri-cluster SoCs (Exynos 2400, Snapdragon 8 Gen 3/Elite,
+ *   Tensor, Dimensity): sorts cores by capacity descending, excludes slow efficiency cores
+ *   (< 55% of max capacity) that cause barrier stalls, and pins to the top performance cores
+ *   (up to 6 cores for future high-core-count SoCs).
+ */
+static int pin_current_thread_to_big_cores() {
+    std::vector<CpuCore> cores;
+    int max_cap = 0;
+
+    for (int id = 0; id < CPU_SETSIZE; id++) {
         char path[80];
-        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpu_capacity", n);
+        snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/cpu_capacity", id);
         FILE *f = fopen(path, "r");
         if (f == nullptr) break;
-        if (fscanf(f, "%d", &cap[n]) != 1) cap[n] = 0;
+        int cap = 0;
+        if (fscanf(f, "%d", &cap) != 1) cap = 0;
         fclose(f);
-        if (cap[n] > max_cap) max_cap = cap[n];
+        cores.push_back({id, cap});
+        if (cap > max_cap) max_cap = cap;
     }
 
-    if (n == 0 || max_cap <= 0) {
-        return 0;
+    // Fallback for older/emulated kernels without sysfs cpu_capacity
+    if (cores.empty() || max_cap <= 0) {
+        long online = sysconf(_SC_NPROCESSORS_ONLN);
+        int fallback = online > 0 ? static_cast<int>(std::min<long>(online, 4)) : 1;
+        LOGI("cpu_capacity unavailable; falling back to %d thread(s) (online=%ld)", fallback, online);
+        return fallback;
+    }
+
+    // Single-core or dual-core device: use all available cores without restrictive pinning
+    if (cores.size() <= 2) {
+        LOGI("Low-core device (%zu CPUs); using all cores without affinity restriction", cores.size());
+        return static_cast<int>(cores.size());
+    }
+
+    // Sort highest-capacity cores first (Prime -> Big -> Mid -> Little)
+    std::sort(cores.begin(), cores.end(), [](const CpuCore &a, const CpuCore &b) {
+        if (a.capacity != b.capacity) return a.capacity > b.capacity;
+        return a.id > b.id;
+    });
+
+    // Select all performance cores (>= 55% of max capacity), capped at 6 for optimal cache locality
+    std::vector<int> selected;
+    for (const auto &c : cores) {
+        if (c.capacity * 100 >= max_cap * 55 && static_cast<int>(selected.size()) < 6) {
+            selected.push_back(c.id);
+        }
+    }
+
+    // Safety fallback if a quirky SoC has extreme capacity skew
+    if (selected.empty()) {
+        selected.push_back(cores[0].id);
+        if (cores.size() > 1) selected.push_back(cores[1].id);
     }
 
     cpu_set_t set;
     CPU_ZERO(&set);
-    // Pin to the fastest core cluster (>= 90% of max cpu_capacity) as recommended by tinyasr.h
-    for (int i = 0; i < n; i++) {
-        if (cap[i] * 10 >= max_cap * 9) {
-            CPU_SET(i, &set);
-            big++;
-        }
-    }
-    // If only 1 prime core matched (e.g., 1x Cortex-X4 + 3x Cortex-A720 on S24),
-    // include the top performance cores (>= 70% of max) up to 4 threads for faster full-context pass
-    if (big == 1) {
-        CPU_ZERO(&set);
-        big = 0;
-        for (int i = 0; i < n && big < 4; i++) {
-            if (cap[i] * 10 >= max_cap * 7) {
-                CPU_SET(i, &set);
-                big++;
-            }
-        }
+    for (int id : selected) {
+        CPU_SET(id, &set);
     }
 
-    if (big > 0) {
-        if (sched_setaffinity(0, sizeof(set), &set) != 0) {
-            LOGE("sched_setaffinity failed");
-        } else {
-            LOGI("Pinned inference thread to %d big/prime cores (total CPUs=%d, max_cap=%d)", big, n, max_cap);
-        }
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        LOGE("sched_setaffinity failed");
+    } else {
+        LOGI("Pinned inference thread to %zu performance core(s) (total CPUs=%zu, max_cap=%d)",
+             selected.size(), cores.size(), max_cap);
     }
-    return big;
+    return static_cast<int>(selected.size());
 }
 
 extern "C" {
@@ -148,6 +177,21 @@ Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionNew(
         return 0;
     }
     return reinterpret_cast<jlong>(session);
+}
+
+JNIEXPORT void JNICALL
+Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionSetContext(
+    JNIEnv *env, jobject, jlong sessionPtr, jstring jTitle, jstring jCustomWords
+) {
+    if (sessionPtr == 0) return;
+    auto *session = reinterpret_cast<tinyasr_session *>(sessionPtr);
+    const char *title = jTitle != nullptr ? env->GetStringUTFChars(jTitle, nullptr) : nullptr;
+    const char *words = jCustomWords != nullptr ? env->GetStringUTFChars(jCustomWords, nullptr) : nullptr;
+
+    tinyasr_session_set_context(session, title, words, nullptr, 1.3f);
+
+    if (title != nullptr) env->ReleaseStringUTFChars(jTitle, title);
+    if (words != nullptr) env->ReleaseStringUTFChars(jCustomWords, words);
 }
 
 JNIEXPORT jstring JNICALL

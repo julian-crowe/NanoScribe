@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Navigation;
 using NanoScribe.Asr;
 using NanoScribe.Audio;
+using NanoScribe.Polish;
 using NanoScribe.Win32;
 
 namespace NanoScribe;
@@ -13,12 +14,15 @@ namespace NanoScribe;
 public partial class MainWindow : Window
 {
     private readonly TinyAsrEngine _engine;
+    private readonly SmartPolishEngine _polishEngine;
     private readonly Action<int> _onMicChanged;
     private readonly Action<bool> _onSoundToggle;
     private readonly Action _onLanguagesChanged;
+    private readonly Action<bool> _onEnhancedToggled;
     private bool _allowClose;
     private bool _initializing = true;
     private bool _updatingLangBox;
+    private bool _updatingEnhancedToggle;
     private List<LanguageOption> _langOptions = new();
 
     private readonly SolidColorBrush _keyIdleBg = new(System.Windows.Media.Color.FromRgb(0x1D, 0x28, 0x36));
@@ -28,18 +32,30 @@ public partial class MainWindow : Window
 
     public MainWindow(
         TinyAsrEngine engine,
+        SmartPolishEngine polishEngine,
         Action<int> onMicChanged,
         Action<bool> onSoundToggle,
-        Action onLanguagesChanged)
+        Action onLanguagesChanged,
+        Action<bool> onEnhancedToggled)
     {
         _engine = engine;
+        _polishEngine = polishEngine;
         _onMicChanged = onMicChanged;
         _onSoundToggle = onSoundToggle;
         _onLanguagesChanged = onLanguagesChanged;
+        _onEnhancedToggled = onEnhancedToggled;
         InitializeComponent();
 
         LoadMicrophones();
         RefreshLanguages();
+
+        bool initialEnhanced = _polishEngine.IsEnabled;
+        ChkEnhancedIntelligence.IsChecked = initialEnhanced;
+        PanelEnhancedOptions.Visibility = initialEnhanced ? Visibility.Visible : Visibility.Collapsed;
+        TxtPersonalDictionary.Text = _polishEngine.CustomDictionaryWords;
+        UpdateDictionaryPlaceholder();
+        RefreshPolishUi();
+
         ChkStartWithWindows.IsChecked = StartupManager.IsEnabled();
         _initializing = false;
     }
@@ -190,6 +206,109 @@ public partial class MainWindow : Window
     {
         if (_initializing) return;
         StartupManager.SetEnabled(ChkStartWithWindows.IsChecked == true);
+    }
+
+    public void SyncEnhancedStateFromTray(bool enabled)
+    {
+        _updatingEnhancedToggle = true;
+        ChkEnhancedIntelligence.IsChecked = enabled;
+        PanelEnhancedOptions.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        RefreshPolishUi();
+        _updatingEnhancedToggle = false;
+    }
+
+    private void RefreshPolishUi()
+    {
+        string? ggufName = _polishEngine.GetImportedGgufFileName();
+        TxtPolishModelStatus.Inlines.Clear();
+        if (ggufName != null)
+        {
+            long sizeMb = new System.IO.FileInfo(System.IO.Path.Combine(_polishEngine.PolishDir, ggufName)).Length / (1024L * 1024L);
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI ") { FontWeight = FontWeights.Bold });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Plus")
+            {
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0xE3, 0xFF))
+            });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run($" (Active • {ggufName} • {sizeMb} MB)")
+            {
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB4, 0xC4))
+            });
+
+            BtnImportGguf.IsEnabled = false;
+            BtnImportGguf.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x35, 0x44));
+            BtnImportGguf.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x7A, 0x8C, 0x9E));
+            BtnRemoveGguf.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI Plus ") { FontWeight = FontWeights.Bold });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("(Inactive)")
+            {
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB4, 0xC4))
+            });
+
+            BtnImportGguf.IsEnabled = true;
+            BtnImportGguf.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x97, 0xB8));
+            BtnImportGguf.Foreground = System.Windows.Media.Brushes.White;
+            BtnRemoveGguf.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdateDictionaryPlaceholder()
+    {
+        TxtPersonalDictionaryPlaceholder.Visibility = string.IsNullOrEmpty(TxtPersonalDictionary.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void ChkEnhancedIntelligence_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing || _updatingEnhancedToggle) return;
+        bool enabled = ChkEnhancedIntelligence.IsChecked == true;
+        _polishEngine.IsEnabled = enabled;
+        PanelEnhancedOptions.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        RefreshPolishUi();
+        _onEnhancedToggled(enabled);
+        ToastBannerWindow.ShowEnhancedStatus(enabled);
+    }
+
+    private async void BtnImportGguf_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Import Local GGUF AI Cleanup Model",
+            Filter = "GGUF Models (*.gguf)|*.gguf|All Files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        BtnImportGguf.IsEnabled = false;
+        TxtPolishModelStatus.Text = "Importing & validating .gguf AI model…";
+        var (ok, message) = await _polishEngine.ImportGgufAsync(dialog.FileName);
+        BtnImportGguf.IsEnabled = true;
+        RefreshPolishUi();
+
+        System.Windows.MessageBox.Show(
+            message,
+            ok ? "AI Model Imported" : "Import Failed",
+            MessageBoxButton.OK,
+            ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+    }
+
+    private async void BtnRemoveGguf_Click(object sender, RoutedEventArgs e)
+    {
+        BtnRemoveGguf.IsEnabled = false;
+        await _polishEngine.RemoveGgufAsync();
+        BtnRemoveGguf.IsEnabled = true;
+        RefreshPolishUi();
+    }
+
+    private void TxtPersonalDictionary_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateDictionaryPlaceholder();
+        if (_initializing) return;
+        _polishEngine.CustomDictionaryWords = TxtPersonalDictionary.Text;
     }
 
     public void ForceClose()

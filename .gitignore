@@ -26,8 +26,9 @@
 !.github/workflows/
 !.github/workflows/*.yml
 
-# Public README showcase assets (keeps private images/ folder excluded)
+# Public README showcase assets & benchmark docs (keeps private images/ folder excluded)
 !docs/
+!docs/*.md
 !docs/assets/
 !docs/assets/*.png
 !docs/assets/*.jpg
@@ -37,6 +38,14 @@
 !scripts/
 !scripts/*.ps1
 !scripts/*.sh
+
+# Reproducible benchmark tools (excludes compiled bin/obj/out and audio/model files)
+!benchmarks/
+!benchmarks/README.md
+!benchmarks/*.py
+!benchmarks/WinBench/
+!benchmarks/WinBench/WinBench.csproj
+!benchmarks/WinBench/Program.cs
 
 # Android application source (excludes build/, .cxx/, assets/*.gz, jniLibs/)
 !app/
@@ -71,5 +80,7 @@
 !windows/NanoScribe/Asr/*.cs
 !windows/NanoScribe/Audio/
 !windows/NanoScribe/Audio/*.cs
+!windows/NanoScribe/Polish/
+!windows/NanoScribe/Polish/*.cs
 !windows/NanoScribe/Win32/
 !windows/NanoScribe/Win32/*.cs

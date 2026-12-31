@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <Compile Include="..\..\windows\NanoScribe\Asr\TinyAsrNative.cs" Link="TinyAsrNative.cs" />
+    <Compile Include="..\..\windows\NanoScribe\Asr\ModelPackManager.cs" Link="ModelPackManager.cs" />
+    <Compile Include="..\..\windows\NanoScribe\Asr\TinyAsrEngine.cs" Link="TinyAsrEngine.cs" />
+    <Compile Include="..\..\windows\NanoScribe\Polish\LlamaNative.cs" Link="LlamaNative.cs" />
+    <Compile Include="..\..\windows\NanoScribe\Polish\RuleBasedCleaner.cs" Link="RuleBasedCleaner.cs" />
+    <Compile Include="..\..\windows\NanoScribe\Polish\SmartPolishEngine.cs" Link="SmartPolishEngine.cs" />
+  </ItemGroup>
+</Project>

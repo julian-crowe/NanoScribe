@@ -12,8 +12,8 @@ android {
         applicationId = "com.local.voicetranscription"
         minSdk = 29
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.2.0"
+        versionCode = 14
+        versionName = "2.0.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -21,7 +21,8 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags += listOf("-std=c++17", "-O3")
+                cFlags += listOf("-O3", "-march=armv8.2-a+dotprod", "-fvisibility=hidden")
+                cppFlags += listOf("-std=c++17", "-O3", "-march=armv8.2-a+dotprod", "-fvisibility=hidden")
                 arguments += listOf("-DANDROID_STL=c++_static")
             }
         }

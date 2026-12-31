@@ -149,6 +149,14 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
                 committedWords.clear()
                 val (_, activeLang) = packManager.getActiveSelection()
                 sessionPtr = TinyAsrNative.nativeSessionNew(modelsPtr, activeLang, BEAM_WIDTH)
+                if (sessionPtr != 0L) {
+                    val customWords = com.local.voicetranscription.polish.SmartPolishEngine
+                        .getInstance(appContext)
+                        .customDictionaryWords
+                    if (customWords.isNotBlank()) {
+                        TinyAsrNative.nativeSessionSetContext(sessionPtr, null, customWords)
+                    }
+                }
                 sessionPtr != 0L
             }).get()
         } catch (e: Exception) {

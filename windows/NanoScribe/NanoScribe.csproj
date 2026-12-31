@@ -13,7 +13,7 @@
     <RootNamespace>NanoScribe</RootNamespace>
     <Product>NanoScribe</Product>
     <Description>Windows Speech To Text based on TinyASR</Description>
-    <Version>1.1.0</Version>
+    <Version>2.0.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>nanoscribe.ico</ApplicationIcon>
   </PropertyGroup>
@@ -29,6 +29,26 @@
   <ItemGroup>
     <Content Include="..\native-dll\target\x86_64-pc-windows-gnu\release\tinyasr.dll" Condition="Exists('..\native-dll\target\x86_64-pc-windows-gnu\release\tinyasr.dll')">
       <Link>tinyasr.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\llama.dll" Condition="Exists('..\..\third_party\llama-win-x64\llama.dll')">
+      <Link>llama.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml.dll" Condition="Exists('..\..\third_party\llama-win-x64\ggml.dll')">
+      <Link>ggml.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml-base.dll" Condition="Exists('..\..\third_party\llama-win-x64\ggml-base.dll')">
+      <Link>ggml-base.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\libomp.dll" Condition="Exists('..\..\third_party\llama-win-x64\libomp.dll')">
+      <Link>libomp.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml-cpu-*.dll">
+      <Link>%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="..\..\third_party\tinyasr\models\en-es-it-pt.tzf.gz">
