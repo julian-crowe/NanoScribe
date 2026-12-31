@@ -136,6 +136,20 @@ class MainActivity : AppCompatActivity() {
         txtDownloadGgufLink = findViewById(R.id.txtDownloadGgufLink)
         editPersonalDictionary = findViewById(R.id.editPersonalDictionary)
 
+        // Allow inner multi-line scrolling inside the sandbox test box without the outer ScrollView stealing touch events
+        val testEditText = findViewById<EditText>(R.id.testEditText)
+        testEditText.setOnTouchListener { v, event ->
+            if (v.canScrollVertically(1) || v.canScrollVertically(-1)) {
+                v.parent.requestDisallowInterceptTouchEvent(true)
+                if (event.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                    event.actionMasked == android.view.MotionEvent.ACTION_CANCEL
+                ) {
+                    v.parent.requestDisallowInterceptTouchEvent(false)
+                }
+            }
+            false
+        }
+
         // Initialize Enhanced Intelligent Processing state (OFF by default) without flashing toast on launch
         val initialEnhanced = polishEngine.isEnabled
         switchEnhancedIntelligence.isChecked = initialEnhanced
