@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -16,7 +17,7 @@ fun signingValue(propKey: String, envKey: String): String? =
         ?: signingProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
 
 val releaseStoreFilePath = signingValue("storeFile", "SIGNING_KEYSTORE_PATH")?.let { raw ->
-    val rawFile = java.io.File(raw)
+    val rawFile = File(raw)
     if (rawFile.isAbsolute) rawFile else rootProject.file("signing/$raw")
 }
 val hasReleaseSigning = releaseStoreFilePath != null &&
