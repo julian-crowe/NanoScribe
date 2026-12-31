@@ -16,8 +16,8 @@ fun signingValue(propKey: String, envKey: String): String? =
         ?: signingProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
 
 val releaseStoreFilePath = signingValue("storeFile", "SIGNING_KEYSTORE_PATH")?.let { raw ->
-    val f = file(raw)
-    if (f.isAbsolute) f else rootProject.file("signing/$raw")
+    val rawFile = java.io.File(raw)
+    if (rawFile.isAbsolute) rawFile else rootProject.file("signing/$raw")
 }
 val hasReleaseSigning = releaseStoreFilePath != null &&
     releaseStoreFilePath.exists() &&
