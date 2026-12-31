@@ -12,6 +12,8 @@ Runs completely locally on your device with **zero internet access**, powered by
 - **Zero Internet Access:** Android declares **no `INTERNET` permission** at all (enforced offline by the OS kernel); Windows makes zero network calls. Your voice never leaves your device.
 - **Instant On-Device Speed:** Quantized INT4 Zipformer2 with ARM64 (`NEON` / `dotprod` / `i8mm`) and x64 (`AVX2` / `AVX-VNNI`) SIMD kernels—streams while you speak and finishes in milliseconds.
 - **75 Languages, Still 100% Offline:** English (plus Spanish, Italian, and Portuguese) is built in out of the box. Import any other `.tzf.gz` language pack from your local files—no in-app downloader needed.
+- **NEW — Enhanced AI (Optional, 0 MB):** Instant on-device cleanup switch—removes verbal filler words (*um, uh, erm*), deduplicates stutters, formats spoken numbered lists, and adds a **Personal Dictionary** for custom names & jargon (`0 ms`, all 75 languages).
+- **NEW — Enhanced AI Plus (Optional, ~460 MB `.gguf`):** Local AI neural rewrite powered by `llama.cpp`—resolves mid-sentence self-corrections (*"Wednesday—no, Thursday"*), adds smart punctuation & dialogue quotes, and fixes contextual transcription errors 100% offline.
 - **Verifiable Cloud Builds:** Official release APKs and Windows ZIPs are compiled directly from this public source code by GitHub Actions with `SHA256SUMS.txt`.
 
 > **Quick Download:** Regular users do **not** need to build from source or run any scripts—grab the latest `NanoScribe-Android-*.apk` or `NanoScribe-Windows-*.zip` from [**Releases**](../../releases).
@@ -23,6 +25,25 @@ Runs completely locally on your device with **zero internet access**, powered by
 | Android | Windows 11 |
 | :---: | :---: |
 | https://github.com/user-attachments/assets/dad8a3c1-623c-4730-8626-200e9f40809d | https://github.com/user-attachments/assets/343aae59-f522-41d9-bc28-2baee6676b9b |
+
+---
+
+## Enhanced AI
+
+TinyASR is remarkably fast and accurate at raw speech recognition, but like every pure acoustic model it transcribes *literally* everything you say—including verbal hesitations (*"um", "uh", "erm"*), accidental word stutters (*"I I think"*), mid-sentence mind changes (*"Let's meet Wednesday—actually no, Thursday"*), unformatted spoken lists, and occasional phonetically identical homophones.
+
+Starting in **v2.0**, NanoScribe adds an **optional** two-tier **Enhanced AI Processing** pipeline (available on both Android and Windows 11, **off by default** so standard TinyASR stays untouched unless you flip the switch):
+
+- **Enhanced AI (`0 MB`, `< 1 ms`):** Works immediately out of the box with zero extra downloads. Strips filler words, deduplicates accidental stutters, formats spoken numbered lists in multi-line boxes, and unlocks a **Personal Dictionary** that acoustically boosts custom names, brands, and technical jargon across all 75 languages at `0 ms` latency.
+- **Enhanced AI Plus (`~460 MB` local `.gguf`):** For full smart dictation, download a compatible `.gguf` model in your browser—such as **`"S1-mini"` by `"Superwhisper"`** (`s1-mini-q4_k_m.gguf`), `Gemma-3-1B-it`, or `Qwen3`—and import it locally inside NanoScribe. Powered by embedded `llama.cpp` with pinned KV-prefix caching, Prompt Lookup Decoding, automatic sentence-boundary chunking, and 5-minute idle RAM unloading, it resolves mid-sentence self-corrections, adds smart punctuation/quotes, and fixes contextual errors—while staying **100% offline with zero `INTERNET` permission** and only a marginal sub-second to ~1.2s processing overhead on typical messages.
+
+<div align="center">
+
+<img src="docs/assets/benchmark.png" width="760" alt="NanoScribe Offline Post-Processing Benchmark — Baseline vs Enhanced AI vs Enhanced AI Plus" />
+
+*Full 30s, 60s, and 3-minute Cold vs. Hot dataset and WER accuracy report: [**docs/BENCHMARKS.md**](docs/BENCHMARKS.md) • Reproducible scripts: [**benchmarks/**](benchmarks/)*
+
+</div>
 
 ---
 
@@ -129,4 +150,5 @@ dotnet publish windows\NanoScribe\NanoScribe.csproj -c Release -r win-x64 --self
 
 - **NanoScribe** is licensed under the [Apache License 2.0](LICENSE).
 - Powered by **[`dkaraush/tinyasr`](https://github.com/dkaraush/tinyasr)** by **Dmytro Karaush** (Apache-2.0) and **[Silero VAD](https://github.com/snakers4/silero-vad)** (MIT).
+- Optional **Enhanced AI Plus** local GGUF inference powered by **[`ggml-org/llama.cpp`](https://github.com/ggml-org/llama.cpp)** (MIT) and compatible with **`"S1-mini"` by `"Superwhisper"`** (`s1-mini-GGUF`), `Gemma-3`, and `Qwen3`.
 - Windows audio capture uses **[NAudio](https://github.com/naudio/NAudio)** (MIT).

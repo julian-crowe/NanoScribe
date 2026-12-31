@@ -39,6 +39,14 @@
 !scripts/*.ps1
 !scripts/*.sh
 
+# Reproducible benchmark tools (excludes compiled bin/obj/out and audio/model files)
+!benchmarks/
+!benchmarks/README.md
+!benchmarks/*.py
+!benchmarks/WinBench/
+!benchmarks/WinBench/WinBench.csproj
+!benchmarks/WinBench/Program.cs
+
 # Android application source (excludes build/, .cxx/, assets/*.gz, jniLibs/)
 !app/
 !app/build.gradle.kts
