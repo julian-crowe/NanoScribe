@@ -1,7 +1,29 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val signingProps = Properties()
+val localSigningPropsFile = rootProject.file("signing/keystore.properties")
+if (localSigningPropsFile.exists()) {
+    localSigningPropsFile.inputStream().use { signingProps.load(it) }
+}
+
+fun signingValue(propKey: String, envKey: String): String? =
+    System.getenv(envKey)?.takeIf { it.isNotBlank() }
+        ?: signingProps.getProperty(propKey)?.takeIf { it.isNotBlank() }
+
+val releaseStoreFilePath = signingValue("storeFile", "SIGNING_KEYSTORE_PATH")?.let { raw ->
+    val f = file(raw)
+    if (f.isAbsolute) f else rootProject.file("signing/$raw")
+}
+val hasReleaseSigning = releaseStoreFilePath != null &&
+    releaseStoreFilePath.exists() &&
+    !signingValue("storePassword", "SIGNING_KEYSTORE_PASSWORD").isNullOrBlank() &&
+    !signingValue("keyAlias", "SIGNING_KEY_ALIAS").isNullOrBlank() &&
+    !signingValue("keyPassword", "SIGNING_KEY_PASSWORD").isNullOrBlank()
 
 android {
     namespace = "com.local.voicetranscription"
@@ -28,6 +50,17 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseStoreFilePath
+                storePassword = signingValue("storePassword", "SIGNING_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "SIGNING_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "SIGNING_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -36,8 +69,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Sign with debug key for easy local sideloading (no Play Store)
-            signingConfig = signingConfigs.getByName("debug")
+            // Use persistent release keystore when configured (local signing/ or GitHub Actions secrets);
+            // external source builders without the keystore automatically fall back to debug signing.
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
         debug {
             isMinifyEnabled = false
