@@ -308,22 +308,47 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPolishUi() {
         val ggufName = polishEngine.getImportedGgufFileName()
         if (ggufName != null) {
-            val badge = "Enhanced AI Plus Active • "
-            val summary = polishEngine.getImportedGgufSummary()
-            val span = SpannableStringBuilder(badge + summary).apply {
-                val plusStart = badge.indexOf("Plus")
-                setSpan(StyleSpan(Typeface.BOLD), 0, badge.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val file = java.io.File(polishEngine.polishDir, ggufName)
+            val sizeMb = file.length() / (1024L * 1024L)
+            val header = "Enhanced AI Plus "
+            val detail = "(Active • $ggufName • ${sizeMb} MB)"
+            val span = SpannableStringBuilder(header + detail).apply {
+                val plusStart = header.indexOf("Plus")
+                setSpan(StyleSpan(Typeface.BOLD), 0, header.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(
                     ForegroundColorSpan(Color.parseColor("#1EE3FF")),
                     plusStart,
                     plusStart + 4,
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
                 )
+                setSpan(
+                    ForegroundColorSpan(Color.parseColor("#9FB4C4")),
+                    header.length,
+                    header.length + detail.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
             }
             txtPolishModelStatus.text = span
+            btnImportGguf.isEnabled = false
+            btnImportGguf.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#2A3544"))
+            btnImportGguf.setTextColor(Color.parseColor("#7A8C9E"))
             btnRemoveGguf.visibility = View.VISIBLE
         } else {
-            txtPolishModelStatus.text = polishEngine.getImportedGgufSummary()
+            val header = "Enhanced AI Plus "
+            val detail = "(Inactive)"
+            val span = SpannableStringBuilder(header + detail).apply {
+                setSpan(StyleSpan(Typeface.BOLD), 0, header.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(
+                    ForegroundColorSpan(Color.parseColor("#9FB4C4")),
+                    header.length,
+                    header.length + detail.length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            txtPolishModelStatus.text = span
+            btnImportGguf.isEnabled = true
+            btnImportGguf.backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#0097B8"))
+            btnImportGguf.setTextColor(Color.parseColor("#FFFFFF"))
             btnRemoveGguf.visibility = View.GONE
         }
     }

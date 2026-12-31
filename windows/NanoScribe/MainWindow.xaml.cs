@@ -53,6 +53,7 @@ public partial class MainWindow : Window
         ChkEnhancedIntelligence.IsChecked = initialEnhanced;
         PanelEnhancedOptions.Visibility = initialEnhanced ? Visibility.Visible : Visibility.Collapsed;
         TxtPersonalDictionary.Text = _polishEngine.CustomDictionaryWords;
+        UpdateDictionaryPlaceholder();
         RefreshPolishUi();
 
         ChkStartWithWindows.IsChecked = StartupManager.IsEnabled();
@@ -222,21 +223,43 @@ public partial class MainWindow : Window
         TxtPolishModelStatus.Inlines.Clear();
         if (ggufName != null)
         {
+            long sizeMb = new System.IO.FileInfo(System.IO.Path.Combine(_polishEngine.PolishDir, ggufName)).Length / (1024L * 1024L);
             TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI ") { FontWeight = FontWeights.Bold });
             TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Plus")
             {
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0xE3, 0xFF))
             });
-            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(" Active • ") { FontWeight = FontWeights.Bold });
-            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(_polishEngine.GetImportedGgufSummary()));
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run($" (Active • {ggufName} • {sizeMb} MB)")
+            {
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB4, 0xC4))
+            });
+
+            BtnImportGguf.IsEnabled = false;
+            BtnImportGguf.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x35, 0x44));
+            BtnImportGguf.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x7A, 0x8C, 0x9E));
             BtnRemoveGguf.Visibility = Visibility.Visible;
         }
         else
         {
-            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(_polishEngine.GetImportedGgufSummary()));
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI Plus ") { FontWeight = FontWeights.Bold });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("(Inactive)")
+            {
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x9F, 0xB4, 0xC4))
+            });
+
+            BtnImportGguf.IsEnabled = true;
+            BtnImportGguf.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x00, 0x97, 0xB8));
+            BtnImportGguf.Foreground = System.Windows.Media.Brushes.White;
             BtnRemoveGguf.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void UpdateDictionaryPlaceholder()
+    {
+        TxtPersonalDictionaryPlaceholder.Visibility = string.IsNullOrEmpty(TxtPersonalDictionary.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
     }
 
     private void ChkEnhancedIntelligence_Changed(object sender, RoutedEventArgs e)
@@ -283,6 +306,7 @@ public partial class MainWindow : Window
 
     private void TxtPersonalDictionary_TextChanged(object sender, TextChangedEventArgs e)
     {
+        UpdateDictionaryPlaceholder();
         if (_initializing) return;
         _polishEngine.CustomDictionaryWords = TxtPersonalDictionary.Text;
     }

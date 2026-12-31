@@ -258,13 +258,61 @@
                     android:visibility="gone">
 
                     <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+
+                    <EditText
+                        android:id="@+id/editPersonalDictionary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/bg_input_box"
+                        android:hint="e.g. NanoScribe, TinyASR, Kubernetes"
+                        android:inputType="textCapWords|textMultiLine"
+                        android:maxLines="3"
+                        android:minHeight="44dp"
+                        android:padding="10dp"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="Built-in Fast Rule Engine (0 MB • &lt;1 ms)"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12.5sp" />
+
+                    <!-- Section Divider -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="12dp"
+                        android:background="#2AFFFFFF" />
+
+                    <TextView
                         android:id="@+id/txtPolishModelStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Built-in Fast Rule Engine (0 MB • &lt;1 ms)"
+                        android:text="Enhanced AI Plus (Inactive)"
                         android:textColor="@color/text_primary"
-                        android:textSize="12.5sp"
-                        android:layout_marginBottom="8dp" />
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="10dp"
+                        android:text="Optional AI neural rewrite. Mid-sentence self-corrections, smart punctuation/quotes, and contextual fixes."
+                        android:textColor="@color/text_secondary"
+                        android:textSize="12sp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -290,48 +338,16 @@
                     </LinearLayout>
 
                     <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M)"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11.5sp" />
-
-                    <TextView
                         android:id="@+id/txtDownloadGgufLink"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Download S1-mini GGUF (Hugging Face) ↗ &gt; Files and Versions &gt; &quot;Select s1-mini-q4_k_m.gguf&quot;"
+                        android:layout_marginTop="8dp"
+                        android:text="Download &quot;S1-mini&quot; by &quot;Superwhisper&quot; (Hugging Face) ↗ &gt; Select Files and Versions &gt; Select s1-mini-q4_k_m.gguf"
                         android:textColor="@color/maroon_light"
                         android:textSize="12sp"
                         android:textStyle="bold"
                         android:paddingTop="4dp"
                         android:paddingBottom="4dp" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"
-                        android:textColor="@color/text_primary"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-
-                    <EditText
-                        android:id="@+id/editPersonalDictionary"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:background="@drawable/bg_input_box"
-                        android:hint="e.g. NanoScribe, TinyASR, Kubernetes, Dr. Patel"
-                        android:inputType="textCapWords|textMultiLine"
-                        android:maxLines="3"
-                        android:minHeight="44dp"
-                        android:padding="10dp"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_secondary"
-                        android:textSize="13.5sp" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

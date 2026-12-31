@@ -206,14 +206,55 @@
                                        Margin="0,5,0,0" />
 
                             <StackPanel x:Name="PanelEnhancedOptions" Visibility="Collapsed" Margin="0,12,0,0">
-                                <TextBlock x:Name="TxtPolishModelStatus"
-                                           Text="Built-in Fast Rule Engine (0 MB • &lt;1 ms)"
+                                <TextBlock Text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EFF6FA"
+                                           Margin="0,0,0,5" />
+
+                                <Grid Margin="0,0,0,10">
+                                    <TextBox x:Name="TxtPersonalDictionary"
+                                             MinHeight="34"
+                                             MaxHeight="66"
+                                             Background="#0D131B"
+                                             Foreground="#EFF6FA"
+                                             CaretBrush="#1EE3FF"
+                                             BorderBrush="#381EE3FF"
+                                             BorderThickness="1"
+                                             Padding="8,6"
+                                             FontSize="12.5"
+                                             TextWrapping="Wrap"
+                                             TextChanged="TxtPersonalDictionary_TextChanged" />
+                                    <TextBlock x:Name="TxtPersonalDictionaryPlaceholder"
+                                               Text="e.g. NanoScribe, TinyASR, Kubernetes"
+                                               Foreground="#6C8296"
+                                               FontSize="12.5"
+                                               Margin="10,7,10,0"
+                                               VerticalAlignment="Top"
+                                               IsHitTestVisible="False" />
+                                </Grid>
+
+                                <TextBlock Text="Built-in Fast Rule Engine (0 MB • &lt;1 ms)"
                                            FontSize="12"
                                            Foreground="#EFF6FA"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,8" />
+                                           Margin="0,0,0,10" />
 
-                                <Grid Margin="0,0,0,6">
+                                <!-- Section Divider -->
+                                <Border Height="1" Background="#26364A" Margin="0,2,0,12" />
+
+                                <TextBlock x:Name="TxtPolishModelStatus"
+                                           FontSize="13"
+                                           Foreground="#EFF6FA"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,4" />
+
+                                <TextBlock Text="Optional AI neural rewrite. Mid-sentence self-corrections, smart punctuation/quotes, and contextual fixes."
+                                           FontSize="11.5"
+                                           Foreground="#9FB4C4"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,10" />
+
+                                <Grid Margin="0,0,0,8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
@@ -241,36 +282,12 @@
                                             Click="BtnRemoveGguf_Click" />
                                 </Grid>
 
-                                <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,4">
-                                    <Run Text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M)" />
-                                </TextBlock>
-
-                                <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,10">
+                                <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap">
                                     <Hyperlink Foreground="#1EE3FF" NavigateUri="https://huggingface.co/superwhisper/s1-mini-GGUF" RequestNavigate="ModelsLink_RequestNavigate">
-                                        <Run Text="Download S1-mini GGUF (Hugging Face) ↗" />
+                                        <Run Text="Download &quot;S1-mini&quot; by &quot;Superwhisper&quot; (Hugging Face) ↗" />
                                     </Hyperlink>
-                                    <Run Text=" &gt; Files and Versions &gt; &quot;Select s1-mini-q4_k_m.gguf&quot;" Foreground="#9FB4C4" />
+                                    <Run Text=" &gt; Select Files and Versions &gt; Select s1-mini-q4_k_m.gguf" Foreground="#9FB4C4" />
                                 </TextBlock>
-
-                                <TextBlock Text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"
-                                           FontSize="11.5"
-                                           FontWeight="SemiBold"
-                                           Foreground="#EFF6FA"
-                                           Margin="0,0,0,5" />
-
-                                <TextBox x:Name="TxtPersonalDictionary"
-                                         MinHeight="34"
-                                         MaxHeight="66"
-                                         Background="#0D131B"
-                                         Foreground="#EFF6FA"
-                                         CaretBrush="#1EE3FF"
-                                         BorderBrush="#381EE3FF"
-                                         BorderThickness="1"
-                                         Padding="8,6"
-                                         FontSize="12.5"
-                                         TextWrapping="Wrap"
-                                         TextChanged="TxtPersonalDictionary_TextChanged"
-                                         ToolTip="Comma-separated custom names, brands, or technical terms (e.g. NanoScribe, TinyASR, Kubernetes)" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
