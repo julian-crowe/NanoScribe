@@ -184,7 +184,7 @@ Java_com_local_voicetranscription_polish_LlamaPolishNative_nativeLoad(
         profile = PROFILE_GEMMA;
     }
 
-    int32_t n_threads = std::max(1, std::min(4, static_cast<int32_t>(threads)));
+    int32_t n_threads = std::max(1, std::min(6, static_cast<int32_t>(threads)));
     llama_context_params cparams = llama_context_default_params();
     cparams.n_ctx = 1024;
     cparams.n_batch = 512;

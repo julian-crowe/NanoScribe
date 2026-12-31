@@ -438,7 +438,7 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
     private fun ensurePinnedOnWorker() {
         if (!pinned) {
             val detected = TinyAsrNative.nativePinBigCores()
-            bigCores = if (detected > 0) detected.coerceIn(1, 4) else 3
+            bigCores = if (detected > 0) detected.coerceIn(1, 6) else 2
             pinned = true
         }
     }
