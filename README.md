@@ -12,8 +12,8 @@ Runs completely locally on your device with **zero internet access**, powered by
 - **Zero Internet Access:** Android declares **no `INTERNET` permission** at all (enforced offline by the OS kernel); Windows makes zero network calls. Your voice never leaves your device.
 - **Instant On-Device Speed:** Quantized INT4 Zipformer2 with ARM64 (`NEON` / `dotprod` / `i8mm`) and x64 (`AVX2` / `AVX-VNNI`) SIMD kernels—streams while you speak and finishes in milliseconds.
 - **75 Languages, Still 100% Offline:** English (plus Spanish, Italian, and Portuguese) is built in out of the box. Import any other `.tzf.gz` language pack from your local files—no in-app downloader needed.
-- **NEW — Enhanced AI (Optional, 0 MB):** Instant on-device cleanup switch—removes verbal filler words (*um, uh, erm*), deduplicates stutters, formats spoken numbered lists, and adds a **Personal Dictionary** for custom names & jargon (`0 ms`, all 75 languages).
-- **NEW — Enhanced AI Plus (Optional, ~460 MB `.gguf`):** Local AI neural rewrite powered by `llama.cpp`—resolves mid-sentence self-corrections (*"Wednesday—no, Thursday"*), adds smart punctuation & dialogue quotes, and fixes contextual transcription errors 100% offline.
+- **New - Enhanced AI (Optional, 0 MB):** Instant on-device cleanup switch—removes verbal filler words (*um, uh, erm*), deduplicates stutters, formats spoken numbered lists, and adds a **Personal Dictionary** for custom names & jargon (`0 ms`, all 75 languages).
+- **New - Enhanced AI Plus (Optional, ~460 MB `.gguf`):** Local AI neural rewrite powered by `llama.cpp`—resolves mid-sentence self-corrections (*"Wednesday—no, Thursday"*), adds smart punctuation & dialogue quotes, and fixes contextual transcription errors 100% offline.
 - **Verifiable Cloud Builds:** Official release APKs and Windows ZIPs are compiled directly from this public source code by GitHub Actions with `SHA256SUMS.txt`.
 
 > **Quick Download:** Regular users do **not** need to build from source or run any scripts—grab the latest `NanoScribe-Android-*.apk` or `NanoScribe-Windows-*.zip` from [**Releases**](../../releases).
