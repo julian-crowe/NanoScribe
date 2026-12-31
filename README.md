@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" width="96" alt="NanoScribe Logo" />
+<img src="docs/assets/banner.png" width="720" alt="NanoScribe — 100% Offline AI Voice Dictation for Android & Windows 11" />
 
-<br />
-
-# NanoScribe
+<br /><br />
 
 **Fast, 100% offline AI voice dictation for Android and Windows 11.**
 Runs completely locally on your device with **zero internet access**, powered by [Dmytro Karaush's `tinyasr`](https://github.com/dkaraush/tinyasr).
