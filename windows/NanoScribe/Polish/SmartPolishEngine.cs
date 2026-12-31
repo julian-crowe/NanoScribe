@@ -26,6 +26,8 @@ public sealed unsafe class SmartPolishEngine : IDisposable
 {
     public const string GgufDownloadUrl = "https://huggingface.co/superwhisper/s1-mini-GGUF";
     private static readonly TimeSpan IdleUnloadDelay = TimeSpan.FromMinutes(5);
+    private const int ChunkThresholdWords = 160;
+    private const int ChunkTargetWords = 150;
 
     public string PolishDir { get; }
 
@@ -233,12 +235,18 @@ public sealed unsafe class SmartPolishEngine : IDisposable
             return Task.FromResult(RuleBasedCleaner.Clean(rawTranscript, allowMultiLineLists));
         }
 
+        _abortFlag = false;
         CancelIdleUnload();
         var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(() =>
         {
             try
             {
+                if (_abortFlag)
+                {
+                    tcs.TrySetResult(string.Empty);
+                    return;
+                }
                 EnsureBackendOnWorker();
                 string ggufPath = Path.Combine(PolishDir, ggufName);
                 if (!File.Exists(ggufPath))
@@ -258,20 +266,35 @@ public sealed unsafe class SmartPolishEngine : IDisposable
                     }
                 }
 
-                bool allowLists = allowMultiLineLists && RuleBasedCleaner.HasListCues(rawTranscript);
-                int wordEstimate = Regex.Split(rawTranscript.Trim(), @"\s+").Length;
-                int maxTokens = Math.Clamp(wordEstimate * 2 + 24, 32, 320);
+                var chunks = SplitIntoPolishChunks(rawTranscript);
+                var polishedParts = new List<string>(chunks.Count);
 
-                string rawOut = RunInferenceOnWorker(rawTranscript, allowLists, maxTokens);
-                ScheduleIdleUnload();
-
-                if (rawOut == "__ABORTED__")
+                foreach (var chunk in chunks)
                 {
-                    tcs.TrySetResult(string.Empty);
-                    return;
+                    if (_abortFlag)
+                    {
+                        ScheduleIdleUnload();
+                        tcs.TrySetResult(string.Empty);
+                        return;
+                    }
+                    bool allowLists = allowMultiLineLists && RuleBasedCleaner.HasListCues(chunk);
+                    int wordCount = CountWords(chunk);
+                    int maxTokens = Math.Clamp(wordCount * 2 + 32, 32, 384);
+
+                    string rawOut = RunInferenceOnWorker(chunk, allowLists, maxTokens);
+                    if (_abortFlag || rawOut == "__ABORTED__")
+                    {
+                        ScheduleIdleUnload();
+                        tcs.TrySetResult(string.Empty);
+                        return;
+                    }
+                    polishedParts.Add(SanitizeModelOutput(rawOut, chunk, allowMultiLineLists));
                 }
 
-                tcs.TrySetResult(SanitizeModelOutput(rawOut, rawTranscript, allowMultiLineLists));
+                ScheduleIdleUnload();
+                string separator = allowMultiLineLists ? "\r\n\r\n" : " ";
+                string joined = string.Join(separator, polishedParts.Where(p => !string.IsNullOrWhiteSpace(p))).Trim();
+                tcs.TrySetResult(joined);
             }
             catch
             {
@@ -279,6 +302,67 @@ public sealed unsafe class SmartPolishEngine : IDisposable
             }
         });
         return tcs.Task;
+    }
+
+    private static int CountWords(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return 0;
+        return Regex.Split(text.Trim(), @"\s+").Length;
+    }
+
+    /// <summary>
+    /// Keeps normal dictations (&lt;= 160 words) as a single pass with zero overhead.
+    /// Splits long monologues (&gt; 160 words) on sentence boundaries (falling back to word boundaries
+    /// for unpunctuated run-ons) into ~150-word chunks so llama.cpp never hits n_ctx or truncates.
+    /// </summary>
+    private static List<string> SplitIntoPolishChunks(string text)
+    {
+        if (CountWords(text) <= ChunkThresholdWords)
+            return new List<string> { text };
+
+        string[] sentences = Regex.Split(text.Trim(), @"(?<=[.!?])\s+");
+        var chunks = new List<string>();
+        var current = new StringBuilder();
+        int currentWords = 0;
+
+        foreach (string sentence in sentences)
+        {
+            int sWords = CountWords(sentence);
+            if (sWords == 0) continue;
+
+            if (sWords > ChunkThresholdWords)
+            {
+                if (current.Length > 0)
+                {
+                    chunks.Add(current.ToString().Trim());
+                    current.Clear();
+                    currentWords = 0;
+                }
+                string[] words = Regex.Split(sentence.Trim(), @"\s+");
+                for (int idx = 0; idx < words.Length; idx += ChunkTargetWords)
+                {
+                    int len = Math.Min(ChunkTargetWords, words.Length - idx);
+                    chunks.Add(string.Join(" ", words, idx, len));
+                }
+                continue;
+            }
+
+            if (currentWords > 0 && currentWords + sWords > ChunkTargetWords)
+            {
+                chunks.Add(current.ToString().Trim());
+                current.Clear();
+                currentWords = 0;
+            }
+
+            if (current.Length > 0) current.Append(' ');
+            current.Append(sentence);
+            currentWords += sWords;
+        }
+
+        if (current.Length > 0)
+            chunks.Add(current.ToString().Trim());
+
+        return chunks.Count == 0 ? new List<string> { text } : chunks;
     }
 
     private void EnsureBackendOnWorker()
@@ -574,7 +658,11 @@ public sealed unsafe class SmartPolishEngine : IDisposable
         }
 
         int maxAllowedLen = (int)(rawTranscript.Length * 1.6) + 40;
+        int inputWordCount = CountWords(rawTranscript);
+        bool tooShort = inputWordCount >= 25 && cleaned.Length < (int)(rawTranscript.Length * 0.45);
+
         if (string.IsNullOrWhiteSpace(cleaned) ||
+            tooShort ||
             cleaned.Length > maxAllowedLen ||
             LooksLikeConversationalReply(cleaned, rawTranscript))
         {

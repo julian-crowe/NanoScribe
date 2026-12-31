@@ -33,6 +33,8 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
         private const val KEY_GGUF_PROFILE = "active_gguf_profile"
         private const val KEY_CUSTOM_WORDS = "personal_dictionary_words"
         private const val IDLE_UNLOAD_MS = 5 * 60 * 1000L // 5 minutes
+        private const val CHUNK_THRESHOLD_WORDS = 160
+        private const val CHUNK_TARGET_WORDS = 150
 
         const val GGUF_DOWNLOAD_URL = "https://huggingface.co/superwhisper/s1-mini-GGUF"
 
@@ -64,6 +66,8 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
 
     @Volatile
     private var handlePtr = 0L
+    @Volatile
+    private var cancelRequested = false
     private var loadedFileName: String? = null
 
     private val idleUnloadRunnable = Runnable {
@@ -223,6 +227,7 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
     }
 
     fun abortCurrent() {
+        cancelRequested = true
         val ptr = handlePtr
         if (ptr != 0L) {
             LlamaPolishNative.nativeAbort(ptr)
@@ -263,8 +268,13 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
             return
         }
 
+        cancelRequested = false
         cancelIdleUnload()
         worker.execute {
+            if (cancelRequested) {
+                mainHandler.post { onDone("") }
+                return@execute
+            }
             ensurePinnedOnWorker()
             val ggufFile = File(polishDir, ggufName)
             if (!ggufFile.exists()) {
@@ -288,21 +298,93 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
                 return@execute
             }
 
-            val allowLists = isMultiLineField && RuleBasedCleaner.hasListCues(rawTranscript)
-            val wordEstimate = rawTranscript.split(Regex("\\s+")).size
-            val maxTokens = (wordEstimate * 2 + 24).coerceIn(32, 320)
+            val chunks = splitIntoPolishChunks(rawTranscript)
+            val polishedParts = ArrayList<String>(chunks.size)
 
-            val rawOut = LlamaPolishNative.nativeRun(handlePtr, rawTranscript, allowLists, maxTokens)
-            scheduleIdleUnload()
+            for (chunk in chunks) {
+                if (cancelRequested) {
+                    scheduleIdleUnload()
+                    mainHandler.post { onDone("") }
+                    return@execute
+                }
+                val allowLists = isMultiLineField && RuleBasedCleaner.hasListCues(chunk)
+                val wordCount = countWords(chunk)
+                val maxTokens = (wordCount * 2 + 32).coerceIn(32, 384)
 
-            if (rawOut == "__ABORTED__") {
-                mainHandler.post { onDone("") }
-                return@execute
+                val rawOut = LlamaPolishNative.nativeRun(handlePtr, chunk, allowLists, maxTokens)
+                if (cancelRequested || rawOut == "__ABORTED__") {
+                    scheduleIdleUnload()
+                    mainHandler.post { onDone("") }
+                    return@execute
+                }
+                polishedParts.add(sanitizeModelOutput(rawOut, chunk, isMultiLineField))
             }
 
-            val sanitized = sanitizeModelOutput(rawOut, rawTranscript, isMultiLineField)
-            mainHandler.post { onDone(sanitized) }
+            scheduleIdleUnload()
+            val joined = polishedParts
+                .filter { it.isNotBlank() }
+                .joinToString(if (isMultiLineField) "\n\n" else " ")
+                .trim()
+            mainHandler.post { onDone(joined) }
         }
+    }
+
+    private fun countWords(text: String): Int {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return 0
+        return trimmed.split(Regex("\\s+")).size
+    }
+
+    /**
+     * Keeps normal dictations (<= 160 words) as a single pass with zero overhead.
+     * Splits long monologues (> 160 words) on sentence boundaries (falling back to word boundaries
+     * for unpunctuated run-ons) into ~150-word chunks so llama.cpp never hits n_ctx or truncates.
+     */
+    private fun splitIntoPolishChunks(text: String): List<String> {
+        if (countWords(text) <= CHUNK_THRESHOLD_WORDS) {
+            return listOf(text)
+        }
+
+        val sentences = text.trim().split(Regex("(?<=[.!?])\\s+"))
+        val chunks = mutableListOf<String>()
+        val current = StringBuilder()
+        var currentWords = 0
+
+        for (sentence in sentences) {
+            val sWords = countWords(sentence)
+            if (sWords == 0) continue
+
+            if (sWords > CHUNK_THRESHOLD_WORDS) {
+                if (current.isNotEmpty()) {
+                    chunks.add(current.toString().trim())
+                    current.clear()
+                    currentWords = 0
+                }
+                val words = sentence.trim().split(Regex("\\s+"))
+                var idx = 0
+                while (idx < words.size) {
+                    val end = minOf(idx + CHUNK_TARGET_WORDS, words.size)
+                    chunks.add(words.subList(idx, end).joinToString(" "))
+                    idx = end
+                }
+                continue
+            }
+
+            if (currentWords > 0 && currentWords + sWords > CHUNK_TARGET_WORDS) {
+                chunks.add(current.toString().trim())
+                current.clear()
+                currentWords = 0
+            }
+
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(sentence)
+            currentWords += sWords
+        }
+
+        if (current.isNotEmpty()) {
+            chunks.add(current.toString().trim())
+        }
+        return if (chunks.isEmpty()) listOf(text) else chunks
     }
 
     private fun sanitizeModelOutput(
@@ -321,8 +403,15 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
         }
 
         val maxAllowedLen = (rawTranscript.length * 1.6).toInt() + 40
-        if (cleaned.isBlank() || cleaned.length > maxAllowedLen || looksLikeConversationalReply(cleaned, rawTranscript)) {
-            Log.w(TAG, "Guardrail rejected LLM output; falling back to deterministic RuleBasedCleaner")
+        val inputWordCount = countWords(rawTranscript)
+        val tooShort = inputWordCount >= 25 && cleaned.length < (rawTranscript.length * 0.45).toInt()
+
+        if (cleaned.isBlank() ||
+            tooShort ||
+            cleaned.length > maxAllowedLen ||
+            looksLikeConversationalReply(cleaned, rawTranscript)
+        ) {
+            Log.w(TAG, "Guardrail rejected LLM output (tooShort=$tooShort); falling back to RuleBasedCleaner")
             return RuleBasedCleaner.clean(rawTranscript, allowMultiLineLists = isMultiLineField)
         }
 
