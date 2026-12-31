@@ -181,7 +181,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0"
-                                           Text="Enhanced Intelligent Processing"
+                                           Text="Enhanced AI Processing"
                                            FontSize="13.5"
                                            FontWeight="SemiBold"
                                            Foreground="#EFF6FA"
@@ -241,11 +241,15 @@
                                             Click="BtnRemoveGguf_Click" />
                                 </Grid>
 
+                                <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,4">
+                                    <Run Text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M)" />
+                                </TextBlock>
+
                                 <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,10">
-                                    <Run Text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M), Gemma-3-1B-it, or Qwen3 GGUF: " />
                                     <Hyperlink Foreground="#1EE3FF" NavigateUri="https://huggingface.co/superwhisper/s1-mini-GGUF" RequestNavigate="ModelsLink_RequestNavigate">
                                         <Run Text="Download S1-mini GGUF (Hugging Face) ↗" />
                                     </Hyperlink>
+                                    <Run Text=" &gt; Files and Versions &gt; &quot;Select s1-mini-q4_k_m.gguf&quot;" Foreground="#9FB4C4" />
                                 </TextBlock>
 
                                 <TextBlock Text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"

@@ -229,7 +229,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Enhanced Intelligent Processing"
+                        android:text="Enhanced AI Processing"
                         android:textColor="@color/text_primary"
                         android:textSize="16sp"
                         android:textStyle="bold" />
@@ -293,7 +293,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M), Gemma-3-1B-it, or Qwen3 GGUF:"
+                        android:text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M)"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
 
@@ -301,10 +301,10 @@
                         android:id="@+id/txtDownloadGgufLink"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="Download S1-mini GGUF (Hugging Face) ↗"
+                        android:layout_marginTop="4dp"
+                        android:text="Download S1-mini GGUF (Hugging Face) ↗ &gt; Files and Versions &gt; &quot;Select s1-mini-q4_k_m.gguf&quot;"
                         android:textColor="@color/maroon_light"
-                        android:textSize="12.5sp"
+                        android:textSize="12sp"
                         android:textStyle="bold"
                         android:paddingTop="4dp"
                         android:paddingBottom="4dp" />

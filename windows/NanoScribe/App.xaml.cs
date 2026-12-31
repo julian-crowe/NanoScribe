@@ -168,7 +168,7 @@ public partial class App : System.Windows.Application
         _trayLangMenu = new Forms.ToolStripMenuItem("Language");
         menu.Items.Add(_trayLangMenu);
 
-        _trayEnhancedItem = new Forms.ToolStripMenuItem("Enhanced Intelligent Processing")
+        _trayEnhancedItem = new Forms.ToolStripMenuItem("Enhanced AI Processing")
         {
             Checked = _polishEngine?.IsEnabled == true
         };
