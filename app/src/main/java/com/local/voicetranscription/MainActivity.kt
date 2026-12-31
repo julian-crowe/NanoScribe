@@ -308,10 +308,10 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPolishUi() {
         val ggufName = polishEngine.getImportedGgufFileName()
         if (ggufName != null) {
-            val badge = "Enhanced AI PLUS Active • "
+            val badge = "Enhanced AI Plus Active • "
             val summary = polishEngine.getImportedGgufSummary()
             val span = SpannableStringBuilder(badge + summary).apply {
-                val plusStart = badge.indexOf("PLUS")
+                val plusStart = badge.indexOf("Plus")
                 setSpan(StyleSpan(Typeface.BOLD), 0, badge.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 setSpan(
                     ForegroundColorSpan(Color.parseColor("#1EE3FF")),

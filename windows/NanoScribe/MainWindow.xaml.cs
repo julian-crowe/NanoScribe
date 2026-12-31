@@ -223,7 +223,7 @@ public partial class MainWindow : Window
         if (ggufName != null)
         {
             TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI ") { FontWeight = FontWeights.Bold });
-            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("PLUS")
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Plus")
             {
                 FontWeight = FontWeights.Bold,
                 Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0xE3, 0xFF))
