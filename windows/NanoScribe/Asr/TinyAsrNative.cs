@@ -48,6 +48,14 @@ internal static class TinyAsrNative
     internal static extern IntPtr tinyasr_session_finish(IntPtr session);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void tinyasr_session_set_context(
+        IntPtr session,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? title,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? description,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? caption,
+        float score);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void tinyasr_session_free(IntPtr session);
 
     internal static string PtrToUtf8(IntPtr ptr)

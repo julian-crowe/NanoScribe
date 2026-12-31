@@ -21,11 +21,13 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import android.text.InputType
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.Toast
 import com.local.voicetranscription.R
 import com.local.voicetranscription.asr.TinyAsrEngine
+import com.local.voicetranscription.polish.SmartPolishEngine
 import com.local.voicetranscription.ui.ReactiveWaveformView
 import kotlin.math.abs
 
@@ -258,25 +260,75 @@ class DictationAccessibilityService : AccessibilityService() {
         )
     }
 
+    @Volatile
+    private var cancelFinalizingRequested = false
+
     private fun cancelDictation() {
-        if (uiState != UiState.RECORDING) return
-        waveformView.stopAnimating()
-        DictationForegroundService.cancelRecording(this)
-        setUiState(UiState.IDLE)
+        if (uiState == UiState.RECORDING) {
+            waveformView.stopAnimating()
+            DictationForegroundService.cancelRecording(this)
+            setUiState(UiState.IDLE)
+        } else if (uiState == UiState.FINALIZING) {
+            cancelFinalizingRequested = true
+            SmartPolishEngine.getInstance(applicationContext).abortCurrent()
+            val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
+            setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+        }
     }
 
     private fun finishDictation() {
         if (uiState != UiState.RECORDING) return
         waveformView.stopAnimating()
+        cancelFinalizingRequested = false
         setUiState(UiState.FINALIZING)
 
-        DictationForegroundService.finishRecording(this) { transcript ->
-            if (transcript.isNotBlank()) {
-                insertTextIntoFocusedField(transcript)
+        DictationForegroundService.finishRecording(this) { rawTranscript ->
+            if (cancelFinalizingRequested) {
+                return@finishRecording
             }
-            val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
-            setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+            if (rawTranscript.isBlank()) {
+                val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
+                setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+                return@finishRecording
+            }
+
+            val polishEngine = SmartPolishEngine.getInstance(applicationContext)
+            if (!polishEngine.isEnabled) {
+                insertTextIntoFocusedField(rawTranscript)
+                val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
+                setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+                return@finishRecording
+            }
+
+            val (_, activeLang) = TinyAsrEngine.getInstance(applicationContext)
+                .packManager
+                .getActiveSelection()
+            val multiLine = isFocusedFieldMultiLine()
+
+            polishEngine.polishAsync(
+                rawTranscript = rawTranscript,
+                activeLang = activeLang,
+                isMultiLineField = multiLine
+            ) { polished ->
+                if (!cancelFinalizingRequested && polished.isNotBlank()) {
+                    insertTextIntoFocusedField(polished)
+                }
+                if (uiState == UiState.FINALIZING) {
+                    val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
+                    setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+                }
+            }
         }
+    }
+
+    private fun isFocusedFieldMultiLine(): Boolean {
+        val node = findFocusedEditableNode() ?: lastEditableNode ?: return true
+        if (node.isMultiLine) return true
+        val it = node.inputType
+        if (it != 0 && (it and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0) return true
+        // Single-line search/URL/email bars typically set inputType without MULTI_LINE;
+        // messaging apps (WhatsApp, Signal, SMS) almost always expose isMultiLine = true or inputType = 0.
+        return it == 0
     }
 
     private fun setUiState(newState: UiState) {
@@ -311,7 +363,8 @@ class DictationAccessibilityService : AccessibilityService() {
                 confirmIcon.visibility = View.GONE
                 confirmProgress.visibility = View.VISIBLE
                 btnConfirm.isEnabled = false
-                btnCancel.isEnabled = false
+                // Keep Cancel (✕) enabled during finalizing/polishing so users can abort immediately
+                btnCancel.isEnabled = true
             }
         }
     }

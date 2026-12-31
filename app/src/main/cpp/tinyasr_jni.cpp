@@ -150,6 +150,21 @@ Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionNew(
     return reinterpret_cast<jlong>(session);
 }
 
+JNIEXPORT void JNICALL
+Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionSetContext(
+    JNIEnv *env, jobject, jlong sessionPtr, jstring jTitle, jstring jCustomWords
+) {
+    if (sessionPtr == 0) return;
+    auto *session = reinterpret_cast<tinyasr_session *>(sessionPtr);
+    const char *title = jTitle != nullptr ? env->GetStringUTFChars(jTitle, nullptr) : nullptr;
+    const char *words = jCustomWords != nullptr ? env->GetStringUTFChars(jCustomWords, nullptr) : nullptr;
+
+    tinyasr_session_set_context(session, title, words, nullptr, 1.3f);
+
+    if (title != nullptr) env->ReleaseStringUTFChars(jTitle, title);
+    if (words != nullptr) env->ReleaseStringUTFChars(jCustomWords, words);
+}
+
 JNIEXPORT jstring JNICALL
 Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionPush(
     JNIEnv *env, jobject, jlong sessionPtr, jfloatArray jPcm, jint count

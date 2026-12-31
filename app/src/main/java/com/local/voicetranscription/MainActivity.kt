@@ -5,14 +5,28 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.text.Editable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextWatcher
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -20,9 +34,11 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.local.voicetranscription.asr.LanguageOption
 import com.local.voicetranscription.asr.ModelPackManager
 import com.local.voicetranscription.asr.TinyAsrEngine
+import com.local.voicetranscription.polish.SmartPolishEngine
 import com.local.voicetranscription.service.DictationAccessibilityService
 
 class MainActivity : AppCompatActivity() {
@@ -37,7 +53,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnRemovePack: MaterialButton
     private lateinit var txtDownloadModelsLink: TextView
 
+    private lateinit var switchEnhancedIntelligence: MaterialSwitch
+    private lateinit var containerEnhancedOptions: View
+    private lateinit var txtPolishModelStatus: TextView
+    private lateinit var btnImportGguf: MaterialButton
+    private lateinit var btnRemoveGguf: MaterialButton
+    private lateinit var txtDownloadGgufLink: TextView
+    private lateinit var editPersonalDictionary: EditText
+
     private lateinit var engine: TinyAsrEngine
+    private lateinit var polishEngine: SmartPolishEngine
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var activeFlashBanner: View? = null
     private var languageOptions: List<LanguageOption> = emptyList()
     private var updatingSpinner = false
 
@@ -61,11 +88,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val importGgufLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@registerForActivityResult
+        btnImportGguf.isEnabled = false
+        txtPolishModelStatus.text = "Importing & validating .gguf AI model…"
+        polishEngine.importGgufAsync(uri) { _, message ->
+            btnImportGguf.isEnabled = true
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            refreshPolishUi()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
         engine = TinyAsrEngine.getInstance(applicationContext)
+        polishEngine = SmartPolishEngine.getInstance(applicationContext)
 
         txtEngineStatus = findViewById(R.id.txtEngineStatus)
         btnMicPermission = findViewById(R.id.btnMicPermission)
@@ -76,6 +117,57 @@ class MainActivity : AppCompatActivity() {
         btnImportPack = findViewById(R.id.btnImportPack)
         btnRemovePack = findViewById(R.id.btnRemovePack)
         txtDownloadModelsLink = findViewById(R.id.txtDownloadModelsLink)
+
+        switchEnhancedIntelligence = findViewById(R.id.switchEnhancedIntelligence)
+        containerEnhancedOptions = findViewById(R.id.containerEnhancedOptions)
+        txtPolishModelStatus = findViewById(R.id.txtPolishModelStatus)
+        btnImportGguf = findViewById(R.id.btnImportGguf)
+        btnRemoveGguf = findViewById(R.id.btnRemoveGguf)
+        txtDownloadGgufLink = findViewById(R.id.txtDownloadGgufLink)
+        editPersonalDictionary = findViewById(R.id.editPersonalDictionary)
+
+        // Initialize Enhanced Intelligent Processing state (OFF by default) without flashing toast on launch
+        val initialEnhanced = polishEngine.isEnabled
+        switchEnhancedIntelligence.isChecked = initialEnhanced
+        containerEnhancedOptions.visibility = if (initialEnhanced) View.VISIBLE else View.GONE
+        editPersonalDictionary.setText(polishEngine.customDictionaryWords)
+        refreshPolishUi()
+
+        switchEnhancedIntelligence.setOnCheckedChangeListener { _, isChecked ->
+            polishEngine.isEnabled = isChecked
+            containerEnhancedOptions.visibility = if (isChecked) View.VISIBLE else View.GONE
+            refreshPolishUi()
+            showEnhancedIntelligenceFlash(isChecked)
+        }
+
+        btnImportGguf.setOnClickListener {
+            importGgufLauncher.launch(arrayOf("*/*"))
+        }
+
+        btnRemoveGguf.setOnClickListener {
+            btnRemoveGguf.isEnabled = false
+            polishEngine.removeGgufAsync {
+                btnRemoveGguf.isEnabled = true
+                Toast.makeText(this, "Removed AI polish model", Toast.LENGTH_SHORT).show()
+                refreshPolishUi()
+            }
+        }
+
+        txtDownloadGgufLink.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SmartPolishEngine.GGUF_DOWNLOAD_URL)))
+            } catch (_: Exception) {
+                Toast.makeText(this, SmartPolishEngine.GGUF_DOWNLOAD_URL, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        editPersonalDictionary.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                polishEngine.customDictionaryWords = s?.toString() ?: ""
+            }
+        })
 
         btnMicPermission.setOnClickListener {
             val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
@@ -187,6 +279,78 @@ class MainActivity : AppCompatActivity() {
         val currentOpt = languageOptions.getOrNull(selectedIndex)
         btnRemovePack.visibility = if (currentOpt != null && !currentOpt.builtIn) View.VISIBLE else View.GONE
         updatingSpinner = false
+    }
+
+    private fun refreshPolishUi() {
+        txtPolishModelStatus.text = polishEngine.getImportedGgufSummary()
+        btnRemoveGguf.visibility = if (polishEngine.getImportedGgufFileName() != null) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Displays a crisp 1.8-second floating toast pill at the bottom of the screen with
+     * guaranteed bold "ON" / "OFF" styling across all Android 13–15 / Samsung One UI devices.
+     */
+    private fun showEnhancedIntelligenceFlash(enabled: Boolean) {
+        val root = findViewById<FrameLayout>(android.R.id.content) ?: return
+        activeFlashBanner?.let {
+            uiHandler.removeCallbacksAndMessages(it)
+            root.removeView(it)
+            activeFlashBanner = null
+        }
+
+        val density = resources.displayMetrics.density
+        val prefix = "Enhanced Intelligence "
+        val stateWord = if (enabled) "ON" else "OFF"
+        val span = SpannableStringBuilder(prefix + stateWord).apply {
+            setSpan(
+                StyleSpan(Typeface.BOLD),
+                prefix.length,
+                prefix.length + stateWord.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+            setSpan(
+                ForegroundColorSpan(Color.parseColor(if (enabled) "#1EE3FF" else "#9FB4C4")),
+                prefix.length,
+                prefix.length + stateWord.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+
+        val pill = TextView(this).apply {
+            text = span
+            setTextColor(Color.parseColor("#EFF6FA"))
+            textSize = 14.5f
+            setBackgroundResource(R.drawable.bg_toast_pill)
+            setPadding(
+                (20 * density).toInt(),
+                (11 * density).toInt(),
+                (20 * density).toInt(),
+                (11 * density).toInt()
+            )
+            elevation = 12f * density
+            alpha = 0f
+        }
+
+        val lp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = (44 * density).toInt()
+        }
+
+        root.addView(pill, lp)
+        activeFlashBanner = pill
+        pill.animate().alpha(1f).setDuration(150L).start()
+
+        uiHandler.postAtTime({
+            pill.animate().alpha(0f).setDuration(240L).withEndAction {
+                root.removeView(pill)
+                if (activeFlashBanner === pill) {
+                    activeFlashBanner = null
+                }
+            }.start()
+        }, pill, android.os.SystemClock.uptimeMillis() + 1700L)
     }
 
     private fun refreshPermissionUi() {

@@ -21,7 +21,8 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags += listOf("-std=c++17", "-O3")
+                cFlags += listOf("-O3", "-march=armv8.2-a+dotprod", "-fvisibility=hidden")
+                cppFlags += listOf("-std=c++17", "-O3", "-march=armv8.2-a+dotprod", "-fvisibility=hidden")
                 arguments += listOf("-DANDROID_STL=c++_static")
             }
         }

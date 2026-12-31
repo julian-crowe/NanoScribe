@@ -3,10 +3,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="NanoScribe"
         Icon="nanoscribe.ico"
-        Width="540"
-        Height="680"
-        MinWidth="480"
-        MinHeight="560"
+        Width="560"
+        Height="760"
+        MinWidth="490"
+        MinHeight="580"
         WindowStartupLocation="CenterScreen"
         Background="#0E141C"
         Foreground="#EFF6FA"
@@ -171,6 +171,105 @@
                             <Run Text="Download TinyASR language packs (GitHub) ↗" />
                         </Hyperlink>
                     </TextBlock>
+
+                    <!-- Enhanced Intelligent Processing Section (OFF by default) -->
+                    <Border Background="#111822" CornerRadius="10" BorderBrush="#261EE3FF" BorderThickness="1" Padding="14,12" Margin="0,0,0,14">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Enhanced Intelligent Processing"
+                                           FontSize="13.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EFF6FA"
+                                           VerticalAlignment="Center" />
+                                <CheckBox x:Name="ChkEnhancedIntelligence"
+                                          Grid.Column="1"
+                                          IsChecked="False"
+                                          VerticalAlignment="Center"
+                                          Cursor="Hand"
+                                          Checked="ChkEnhancedIntelligence_Changed"
+                                          Unchecked="ChkEnhancedIntelligence_Changed">
+                                    <CheckBox.LayoutTransform>
+                                        <ScaleTransform ScaleX="1.2" ScaleY="1.2" />
+                                    </CheckBox.LayoutTransform>
+                                </CheckBox>
+                            </Grid>
+
+                            <TextBlock Text="Removes filler words, resolves mid-sentence self-corrections, formats spoken lists, and fixes contextual transcription errors 100% offline."
+                                       FontSize="11.5"
+                                       Foreground="#9FB4C4"
+                                       TextWrapping="Wrap"
+                                       Margin="0,5,0,0" />
+
+                            <StackPanel x:Name="PanelEnhancedOptions" Visibility="Collapsed" Margin="0,12,0,0">
+                                <TextBlock x:Name="TxtPolishModelStatus"
+                                           Text="Built-in Fast Rule Engine (0 MB • &lt;1 ms)"
+                                           FontSize="12"
+                                           Foreground="#EFF6FA"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,0,8" />
+
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button x:Name="BtnImportGguf"
+                                            Grid.Column="0"
+                                            Content="Import AI Model (.gguf)…"
+                                            Height="32"
+                                            Background="#0097B8"
+                                            Foreground="#FFFFFF"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Click="BtnImportGguf_Click" />
+                                    <Button x:Name="BtnRemoveGguf"
+                                            Grid.Column="1"
+                                            Content="Remove"
+                                            Height="32"
+                                            Margin="8,0,0,0"
+                                            Padding="12,0"
+                                            Background="#263242"
+                                            Foreground="#EFF6FA"
+                                            BorderThickness="0"
+                                            Cursor="Hand"
+                                            Visibility="Collapsed"
+                                            Click="BtnRemoveGguf_Click" />
+                                </Grid>
+
+                                <TextBlock FontSize="11" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,10">
+                                    <Run Text="Optional English neural rewrite &amp; error correction compatible with &quot;S1-mini&quot; by &quot;Superwhisper&quot; (~400 MB Q4_K_M), Gemma-3-1B-it, or Qwen3 GGUF: " />
+                                    <Hyperlink Foreground="#1EE3FF" NavigateUri="https://huggingface.co/superwhisper/s1-mini-GGUF" RequestNavigate="ModelsLink_RequestNavigate">
+                                        <Run Text="Download S1-mini GGUF (Hugging Face) ↗" />
+                                    </Hyperlink>
+                                </TextBlock>
+
+                                <TextBlock Text="Personal Dictionary (0 ms acoustic boost for names &amp; jargon across all languages)"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="#EFF6FA"
+                                           Margin="0,0,0,5" />
+
+                                <TextBox x:Name="TxtPersonalDictionary"
+                                         MinHeight="34"
+                                         MaxHeight="66"
+                                         Background="#0D131B"
+                                         Foreground="#EFF6FA"
+                                         CaretBrush="#1EE3FF"
+                                         BorderBrush="#381EE3FF"
+                                         BorderThickness="1"
+                                         Padding="8,6"
+                                         FontSize="12.5"
+                                         TextWrapping="Wrap"
+                                         TextChanged="TxtPersonalDictionary_TextChanged"
+                                         ToolTip="Comma-separated custom names, brands, or technical terms (e.g. NanoScribe, TinyASR, Kubernetes)" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
                     <CheckBox x:Name="ChkSoundFeedback"
                               Content="Play subtle ping on hotkey press &amp; release"

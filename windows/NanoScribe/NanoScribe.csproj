@@ -31,6 +31,26 @@
       <Link>tinyasr.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\third_party\llama-win-x64\llama.dll" Condition="Exists('..\..\third_party\llama-win-x64\llama.dll')">
+      <Link>llama.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml.dll" Condition="Exists('..\..\third_party\llama-win-x64\ggml.dll')">
+      <Link>ggml.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml-base.dll" Condition="Exists('..\..\third_party\llama-win-x64\ggml-base.dll')">
+      <Link>ggml-base.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\libomp.dll" Condition="Exists('..\..\third_party\llama-win-x64\libomp.dll')">
+      <Link>libomp.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\third_party\llama-win-x64\ggml-cpu-*.dll">
+      <Link>%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\third_party\tinyasr\models\en-es-it-pt.tzf.gz">
       <Link>models\en-es-it-pt.tzf.gz</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

@@ -2,6 +2,7 @@ using System.Threading;
 using System.Windows;
 using NanoScribe.Asr;
 using NanoScribe.Audio;
+using NanoScribe.Polish;
 using NanoScribe.Win32;
 using Forms = System.Windows.Forms;
 
@@ -11,6 +12,7 @@ public partial class App : System.Windows.Application
 {
     private Mutex? _singleInstanceMutex;
     private TinyAsrEngine? _engine;
+    private SmartPolishEngine? _polishEngine;
     private AudioRecorder? _recorder;
     private SoundFeedback? _sounds;
     private GlobalHotkeyHook? _hotkeyHook;
@@ -18,6 +20,7 @@ public partial class App : System.Windows.Application
     private MainWindow? _mainWindow;
     private Forms.NotifyIcon? _trayIcon;
     private Forms.ToolStripMenuItem? _trayLangMenu;
+    private Forms.ToolStripMenuItem? _trayEnhancedItem;
 
     private int _selectedMicDevice;
     private volatile bool _isRecording;
@@ -40,6 +43,7 @@ public partial class App : System.Windows.Application
         }
 
         _engine = new TinyAsrEngine();
+        _polishEngine = new SmartPolishEngine();
         _recorder = new AudioRecorder();
         _sounds = new SoundFeedback { Enabled = true };
         _hotkeyHook = new GlobalHotkeyHook();
@@ -60,9 +64,11 @@ public partial class App : System.Windows.Application
 
         _mainWindow = new MainWindow(
             engine: _engine,
+            polishEngine: _polishEngine,
             onMicChanged: deviceNum => _selectedMicDevice = deviceNum,
             onSoundToggle: enabled => { if (_sounds != null) _sounds.Enabled = enabled; },
-            onLanguagesChanged: RefreshTrayLanguages);
+            onLanguagesChanged: RefreshTrayLanguages,
+            onEnhancedToggled: SyncTrayEnhancedItem);
 
         SetupTrayIcon();
 
@@ -89,7 +95,8 @@ public partial class App : System.Windows.Application
         _sounds?.PlayStart();
         _hud?.SetState(HudState.Recording);
 
-        bool startedSession = await _engine.StartSessionAsync();
+        string? customWords = _polishEngine?.CustomDictionaryWords;
+        bool startedSession = await _engine.StartSessionAsync(customWords);
         if (!startedSession || !_isRecording)
         {
             _isRecording = false;
@@ -117,10 +124,20 @@ public partial class App : System.Windows.Application
 
         try
         {
-            string transcript = await _engine.FinishSessionAsync();
-            if (!string.IsNullOrWhiteSpace(transcript))
+            string rawTranscript = await _engine.FinishSessionAsync();
+            if (!string.IsNullOrWhiteSpace(rawTranscript))
             {
-                await TextInjector.PasteTextAsync(transcript);
+                string finalTranscript = rawTranscript;
+                if (_polishEngine != null && _polishEngine.IsEnabled)
+                {
+                    var (_, activeLang) = _engine.PackManager.GetActiveSelection();
+                    finalTranscript = await _polishEngine.PolishAsync(rawTranscript, activeLang, allowMultiLineLists: true);
+                }
+
+                if (!string.IsNullOrWhiteSpace(finalTranscript))
+                {
+                    await TextInjector.PasteTextAsync(finalTranscript);
+                }
             }
         }
         finally
@@ -132,6 +149,10 @@ public partial class App : System.Windows.Application
 
     private void OnHotkeyCancelled()
     {
+        if (_isProcessing)
+        {
+            _polishEngine?.AbortCurrent();
+        }
         if (!_isRecording) return;
         _isRecording = false;
         _recorder?.Stop();
@@ -147,6 +168,24 @@ public partial class App : System.Windows.Application
         _trayLangMenu = new Forms.ToolStripMenuItem("Language");
         menu.Items.Add(_trayLangMenu);
 
+        _trayEnhancedItem = new Forms.ToolStripMenuItem("Enhanced Intelligent Processing")
+        {
+            Checked = _polishEngine?.IsEnabled == true
+        };
+        _trayEnhancedItem.Click += (_, _) =>
+        {
+            if (_polishEngine == null) return;
+            bool next = !_polishEngine.IsEnabled;
+            _polishEngine.IsEnabled = next;
+            _trayEnhancedItem.Checked = next;
+            Dispatcher.Invoke(() =>
+            {
+                _mainWindow?.SyncEnhancedStateFromTray(next);
+                ToastBannerWindow.ShowEnhancedStatus(next);
+            });
+        };
+        menu.Items.Add(_trayEnhancedItem);
+
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit NanoScribe", null, (_, _) => ExitApplication());
 
@@ -159,6 +198,14 @@ public partial class App : System.Windows.Application
         };
         _trayIcon.DoubleClick += (_, _) => ShowMainWindow();
         RefreshTrayLanguages();
+    }
+
+    private void SyncTrayEnhancedItem(bool enabled)
+    {
+        if (_trayEnhancedItem != null)
+        {
+            _trayEnhancedItem.Checked = enabled;
+        }
     }
 
     private void RefreshTrayLanguages()
@@ -202,12 +249,14 @@ public partial class App : System.Windows.Application
     {
         _hotkeyHook?.Dispose();
         _recorder?.Dispose();
+        _polishEngine?.Dispose();
         _engine?.Dispose();
         if (_trayIcon != null)
         {
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
         }
+        ToastBannerWindow.CloseShared();
         _hud?.Close();
         _mainWindow?.ForceClose();
         _singleInstanceMutex?.ReleaseMutex();

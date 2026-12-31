@@ -71,5 +71,7 @@
 !windows/NanoScribe/Asr/*.cs
 !windows/NanoScribe/Audio/
 !windows/NanoScribe/Audio/*.cs
+!windows/NanoScribe/Polish/
+!windows/NanoScribe/Polish/*.cs
 !windows/NanoScribe/Win32/
 !windows/NanoScribe/Win32/*.cs
