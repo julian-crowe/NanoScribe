@@ -306,8 +306,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshPolishUi() {
-        txtPolishModelStatus.text = polishEngine.getImportedGgufSummary()
-        btnRemoveGguf.visibility = if (polishEngine.getImportedGgufFileName() != null) View.VISIBLE else View.GONE
+        val ggufName = polishEngine.getImportedGgufFileName()
+        if (ggufName != null) {
+            val badge = "Enhanced AI PLUS Active • "
+            val summary = polishEngine.getImportedGgufSummary()
+            val span = SpannableStringBuilder(badge + summary).apply {
+                val plusStart = badge.indexOf("PLUS")
+                setSpan(StyleSpan(Typeface.BOLD), 0, badge.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(
+                    ForegroundColorSpan(Color.parseColor("#1EE3FF")),
+                    plusStart,
+                    plusStart + 4,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+            txtPolishModelStatus.text = span
+            btnRemoveGguf.visibility = View.VISIBLE
+        } else {
+            txtPolishModelStatus.text = polishEngine.getImportedGgufSummary()
+            btnRemoveGguf.visibility = View.GONE
+        }
     }
 
     /**

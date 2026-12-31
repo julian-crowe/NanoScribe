@@ -26,8 +26,9 @@
 !.github/workflows/
 !.github/workflows/*.yml
 
-# Public README showcase assets (keeps private images/ folder excluded)
+# Public README showcase assets & benchmark docs (keeps private images/ folder excluded)
 !docs/
+!docs/*.md
 !docs/assets/
 !docs/assets/*.png
 !docs/assets/*.jpg

@@ -218,10 +218,25 @@ public partial class MainWindow : Window
 
     private void RefreshPolishUi()
     {
-        TxtPolishModelStatus.Text = _polishEngine.GetImportedGgufSummary();
-        BtnRemoveGguf.Visibility = _polishEngine.GetImportedGgufFileName() != null
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        string? ggufName = _polishEngine.GetImportedGgufFileName();
+        TxtPolishModelStatus.Inlines.Clear();
+        if (ggufName != null)
+        {
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("Enhanced AI ") { FontWeight = FontWeights.Bold });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run("PLUS")
+            {
+                FontWeight = FontWeights.Bold,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1E, 0xE3, 0xFF))
+            });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(" Active • ") { FontWeight = FontWeights.Bold });
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(_polishEngine.GetImportedGgufSummary()));
+            BtnRemoveGguf.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TxtPolishModelStatus.Inlines.Add(new System.Windows.Documents.Run(_polishEngine.GetImportedGgufSummary()));
+            BtnRemoveGguf.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void ChkEnhancedIntelligence_Changed(object sender, RoutedEventArgs e)
