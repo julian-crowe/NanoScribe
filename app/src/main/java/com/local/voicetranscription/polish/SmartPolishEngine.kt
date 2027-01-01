@@ -246,6 +246,38 @@ class SmartPolishEngine private constructor(private val appContext: Context) {
     }
 
     /**
+     * Preloads the imported .gguf model and pins the system-prompt KV prefix on the dedicated
+     * polish background thread as soon as dictation starts, so the model is already hot in RAM
+     * by the time the user finishes speaking. No-op if disabled, non-English, or no .gguf imported.
+     */
+    fun warmUpAsync(activeLang: String) {
+        if (!isEnabled || !activeLang.equals("en", ignoreCase = true)) return
+        val ggufName = getImportedGgufFileName() ?: return
+        if (handlePtr != 0L && loadedFileName == ggufName) {
+            cancelIdleUnload()
+            return
+        }
+
+        cancelIdleUnload()
+        worker.execute {
+            ensurePinnedOnWorker()
+            if (handlePtr != 0L && loadedFileName == ggufName) return@execute
+            val ggufFile = File(polishDir, ggufName)
+            if (!ggufFile.exists()) return@execute
+            if (handlePtr != 0L) {
+                LlamaPolishNative.nativeFree(handlePtr)
+                handlePtr = 0L
+                loadedFileName = null
+            }
+            handlePtr = LlamaPolishNative.nativeLoad(ggufFile.absolutePath, bigCores)
+            loadedFileName = if (handlePtr != 0L) ggufName else null
+            if (handlePtr != 0L) {
+                scheduleIdleUnload()
+            }
+        }
+    }
+
+    /**
      * Post-processes a raw TinyASR transcript if Enhanced Intelligent Processing is ON and the
      * active language is English. Returns "" if aborted by the user so cancelled dictations are
      * never inserted.

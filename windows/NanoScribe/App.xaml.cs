@@ -95,6 +95,10 @@ public partial class App : System.Windows.Application
         _sounds?.PlayStart();
         _hud?.SetState(HudState.Recording);
 
+        // Preload Enhanced AI Plus .gguf model concurrently in the background while the user speaks
+        var (_, activeLang) = _engine.PackManager.GetActiveSelection();
+        _polishEngine?.WarmUpAsync(activeLang);
+
         string? customWords = _polishEngine?.CustomDictionaryWords;
         bool startedSession = await _engine.StartSessionAsync(customWords);
         if (!startedSession || !_isRecording)

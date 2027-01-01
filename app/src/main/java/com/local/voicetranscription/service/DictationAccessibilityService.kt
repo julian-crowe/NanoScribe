@@ -247,6 +247,10 @@ class DictationAccessibilityService : AccessibilityService() {
         setUiState(UiState.RECORDING)
         waveformView.startAnimating()
 
+        // Preload Enhanced AI Plus .gguf model concurrently in the background while the user speaks
+        val (_, activeLang) = TinyAsrEngine.getInstance(applicationContext).packManager.getActiveSelection()
+        SmartPolishEngine.getInstance(applicationContext).warmUpAsync(activeLang)
+
         DictationForegroundService.startRecording(
             context = this,
             onLevel = { level ->

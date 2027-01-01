@@ -220,6 +220,47 @@ public sealed unsafe class SmartPolishEngine : IDisposable
         Enqueue(FreeLoadedOnWorker);
     }
 
+    /// <summary>
+    /// Preloads the imported .gguf model and pins the system-prompt KV prefix on the dedicated
+    /// polish background thread as soon as the hotkey is pressed, so the model is already hot
+    /// by the time the user releases the hotkey. No-op if disabled, non-English, or no .gguf imported.
+    /// </summary>
+    public void WarmUpAsync(string activeLang)
+    {
+        if (!_isEnabled || !activeLang.Equals("en", StringComparison.OrdinalIgnoreCase)) return;
+        string? ggufName = GetImportedGgufFileName();
+        if (ggufName == null) return;
+        if (_ctxPtr != IntPtr.Zero &&
+            _loadedFileName != null &&
+            _loadedFileName.Equals(ggufName, StringComparison.OrdinalIgnoreCase))
+        {
+            CancelIdleUnload();
+            return;
+        }
+
+        CancelIdleUnload();
+        Enqueue(() =>
+        {
+            try
+            {
+                EnsureBackendOnWorker();
+                if (_ctxPtr != IntPtr.Zero &&
+                    _loadedFileName != null &&
+                    _loadedFileName.Equals(ggufName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+                string ggufPath = Path.Combine(PolishDir, ggufName);
+                if (!File.Exists(ggufPath)) return;
+                if (LoadModelOnWorker(ggufPath, ggufName))
+                {
+                    ScheduleIdleUnload();
+                }
+            }
+            catch { }
+        });
+    }
+
     public Task<string> PolishAsync(string rawTranscript, string activeLang, bool allowMultiLineLists = true)
     {
         if (!_isEnabled ||
