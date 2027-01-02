@@ -92,12 +92,7 @@ class DictationAccessibilityService : AccessibilityService() {
     private val highlightExpiryByIdx = mutableMapOf<Int, Long>()
     private var livePartialDisplay = ""
     private var lastFullDisplayedText = ""
-    private var holdingPreviewUntilMs = 0L
     private val clearHighlightRunnable = Runnable { refreshPreviewDisplay() }
-    private val dismissPreviewRunnable = Runnable {
-        holdingPreviewUntilMs = 0L
-        if (uiState == UiState.IDLE) previewCard.visibility = View.GONE
-    }
 
     private var overlayAttached = false
     private var uiState = UiState.HIDDEN
@@ -322,9 +317,7 @@ class DictationAccessibilityService : AccessibilityService() {
         highlightExpiryByIdx.clear()
         livePartialDisplay = ""
         lastFullDisplayedText = ""
-        holdingPreviewUntilMs = 0L
         mainHandler.removeCallbacks(clearHighlightRunnable)
-        mainHandler.removeCallbacks(dismissPreviewRunnable)
 
         val previewOn = isLivePreviewEnabled()
         if (previewOn) {
@@ -545,12 +538,8 @@ class DictationAccessibilityService : AccessibilityService() {
         cancelFinalizingRequested = false
         setUiState(UiState.FINALIZING)
 
-        val previewOn = isLivePreviewEnabled()
         val polishEngine = SmartPolishEngine.getInstance(applicationContext)
         val hasGguf = polishEngine.isEnabled && polishEngine.getImportedGgufFileName() != null
-        if (previewOn) {
-            txtPreviewStatus.text = if (hasGguf) "Polishing…" else "Finishing…"
-        }
 
         DictationForegroundService.finishRecording(this) { rawTranscript ->
             if (cancelFinalizingRequested) return@finishRecording
@@ -564,25 +553,9 @@ class DictationAccessibilityService : AccessibilityService() {
             val finalizeAndInsert: (String) -> Unit = { finalOut ->
                 val safeText = if (multiLine) finalOut else finalOut.replace(Regex("\\s*\\n+\\s*"), " ").trim()
                 if (!cancelFinalizingRequested && safeText.isNotBlank()) {
-                    // Insert IMMEDIATELY with zero artificial delay!
                     insertTextIntoFocusedField(safeText)
-                    val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
-                    if (previewOn && stillFocused) {
-                        livePartialDisplay = safeText
-                        hybridRawSentences.clear()
-                        hybridPolishedSentences.clear()
-                        refreshPreviewDisplay()
-                        txtPreviewStatus.text = if (highlightExpiryByIdx.isNotEmpty()) "Enhanced AI Applied" else "Done"
-                        val holdMs = if (highlightExpiryByIdx.isNotEmpty()) 1600L else 500L
-                        holdingPreviewUntilMs = System.currentTimeMillis() + holdMs
-                        setUiState(UiState.IDLE)
-                        previewCard.visibility = View.VISIBLE
-                        mainHandler.removeCallbacks(dismissPreviewRunnable)
-                        mainHandler.postDelayed(dismissPreviewRunnable, holdMs)
-                    } else if (uiState == UiState.FINALIZING) {
-                        setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
-                    }
-                } else if (uiState == UiState.FINALIZING) {
+                }
+                if (uiState == UiState.FINALIZING) {
                     val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
                     setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
                 }
@@ -662,9 +635,7 @@ class DictationAccessibilityService : AccessibilityService() {
             }
             UiState.IDLE -> {
                 attachOverlayIfNeeded()
-                if (System.currentTimeMillis() >= holdingPreviewUntilMs) {
-                    previewCard.visibility = View.GONE
-                }
+                previewCard.visibility = View.GONE
                 idleContainer.visibility = View.VISIBLE
                 recordingContainer.visibility = View.GONE
                 confirmIcon.visibility = View.VISIBLE
@@ -684,7 +655,8 @@ class DictationAccessibilityService : AccessibilityService() {
             }
             UiState.FINALIZING -> {
                 attachOverlayIfNeeded()
-                previewCard.visibility = if (isLivePreviewEnabled()) View.VISIBLE else View.GONE
+                // Immediately dismiss live preview on submit; keep only the compact spinner while finishing
+                previewCard.visibility = View.GONE
                 idleContainer.visibility = View.GONE
                 recordingContainer.visibility = View.VISIBLE
                 confirmIcon.visibility = View.GONE

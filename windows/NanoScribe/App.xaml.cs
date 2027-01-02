@@ -328,17 +328,12 @@ public partial class App : System.Windows.Application
         _isProcessing = true;
         _sounds?.PlayStop();
         _recorder.Stop();
+        // Immediately hide live preview on hotkey release; keep only the compact bottom spinner
+        _hud?.UpdatePreview(false, "", "");
         _hud?.SetState(HudState.Processing);
 
-        bool previewOn = AppPreferences.LiveTranscriptPreview;
         bool hasGguf = _polishEngine != null && _polishEngine.IsEnabled && _polishEngine.GetImportedGgufFileName() != null;
-        if (previewOn)
-        {
-            _previewStatus = hasGguf ? "Polishing…" : "Finishing…";
-            RefreshPreviewDisplay();
-        }
 
-        bool keepPreviewBriefly = false;
         try
         {
             string rawTranscript = await _engine.FinishSessionAsync();
@@ -422,46 +417,14 @@ public partial class App : System.Windows.Application
 
                 if (!string.IsNullOrWhiteSpace(finalTranscript))
                 {
-                    // Paste IMMEDIATELY with zero artificial delay!
                     await TextInjector.PasteTextAsync(finalTranscript);
-
-                    if (previewOn)
-                    {
-                        _hybridRawSentences.Clear();
-                        _hybridPolishedSentences.Clear();
-                        _livePartialDisplay = finalTranscript;
-                        RefreshPreviewDisplay();
-                        _previewStatus = _highlightExpiryByIdx.Count > 0 ? "Enhanced AI Applied" : "Done";
-                        keepPreviewBriefly = true;
-                    }
                 }
             }
         }
         finally
         {
             _isProcessing = false;
-            if (keepPreviewBriefly)
-            {
-                _hud?.SetState(HudState.Idle, keepPreviewVisible: true);
-                var cts = new CancellationTokenSource();
-                _previewDismissCts = cts;
-                int holdMs = _highlightExpiryByIdx.Count > 0 ? 1500 : 450;
-                _ = Task.Delay(holdMs, cts.Token).ContinueWith(_ =>
-                {
-                    if (!cts.IsCancellationRequested)
-                    {
-                        Dispatcher.BeginInvoke(() =>
-                        {
-                            if (!_isRecording && !_isProcessing)
-                                _hud?.UpdatePreview(false, "", "");
-                        });
-                    }
-                });
-            }
-            else
-            {
-                _hud?.SetState(HudState.Idle);
-            }
+            _hud?.SetState(HudState.Idle);
         }
     }
 
