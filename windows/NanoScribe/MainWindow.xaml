@@ -165,12 +165,29 @@
                                 Click="BtnRemovePack_Click" />
                     </Grid>
 
-                    <TextBlock FontSize="11.5" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,14">
+                    <TextBlock FontSize="11.5" Foreground="#8FA6BA" TextWrapping="Wrap" Margin="0,0,0,10">
                         <Run Text="NanoScribe never connects to the internet. To add any of 75 languages, download a .tzf.gz pack in your browser and click Import Pack above: " />
                         <Hyperlink Foreground="#1EE3FF" NavigateUri="https://github.com/dkaraush/tinyasr/tree/main/models" RequestNavigate="ModelsLink_RequestNavigate">
                             <Run Text="Download TinyASR language packs (GitHub) ↗" />
                         </Hyperlink>
                     </TextBlock>
+
+                    <Border BorderBrush="#1FFFFFFF" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,0,0,14">
+                        <StackPanel>
+                            <CheckBox x:Name="ChkLivePreview"
+                                      Content="Live Transcript Preview"
+                                      Foreground="#EFF6FA"
+                                      FontSize="13"
+                                      FontWeight="SemiBold"
+                                      Checked="ChkLivePreview_Changed"
+                                      Unchecked="ChkLivePreview_Changed" />
+                            <TextBlock Text="Shows a live scrolling box above the dictation pill as you speak, highlighting words corrected by Enhanced AI."
+                                       FontSize="11.5"
+                                       Foreground="#8FA6BA"
+                                       TextWrapping="Wrap"
+                                       Margin="22,2,0,0" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- Enhanced Intelligent Processing Section (OFF by default) -->
                     <Border Background="#111822" CornerRadius="10" BorderBrush="#261EE3FF" BorderThickness="1" Padding="14,12" Margin="0,0,0,14">

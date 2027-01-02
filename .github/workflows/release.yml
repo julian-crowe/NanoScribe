@@ -53,11 +53,12 @@ jobs:
           git -C third_party/tinyasr remote add origin "$TINYASR_REPO"
           git -C third_party/tinyasr sparse-checkout set --no-cone \
             /src/ /include/ /Cargo.toml /LICENSE \
-            /models/en-es-it-pt.tzf.gz /models/silero_vad.onnx.gz
+            /models/en.tzf.gz /models/silero_vad.onnx.gz /models/tinypar.tpar.gz
           git -C third_party/tinyasr fetch --depth 1 --filter=blob:none origin "$TINYASR_COMMIT"
           git -C third_party/tinyasr checkout --force FETCH_HEAD
-          cp third_party/tinyasr/models/en-es-it-pt.tzf.gz app/src/main/assets/
+          cp third_party/tinyasr/models/en.tzf.gz app/src/main/assets/
           cp third_party/tinyasr/models/silero_vad.onnx.gz app/src/main/assets/
+          cp third_party/tinyasr/models/tinypar.tpar.gz app/src/main/assets/
           git clone --depth 1 --branch "$LLAMA_CPP_TAG" "$LLAMA_CPP_REPO" third_party/llama.cpp
 
       - name: Cross-compile libtinyasr.a (arm64-v8a)

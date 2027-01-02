@@ -35,8 +35,8 @@ android {
         applicationId = "com.local.voicetranscription"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "2.0.1"
+        versionCode = 16
+        versionName = "2.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

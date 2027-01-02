@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         RefreshPolishUi();
 
         ChkStartWithWindows.IsChecked = StartupManager.IsEnabled();
+        ChkLivePreview.IsChecked = AppPreferences.LiveTranscriptPreview;
         _initializing = false;
     }
 
@@ -200,6 +201,12 @@ public partial class MainWindow : Window
     {
         if (_initializing) return;
         _onSoundToggle(ChkSoundFeedback.IsChecked == true);
+    }
+
+    private void ChkLivePreview_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        AppPreferences.LiveTranscriptPreview = ChkLivePreview.IsChecked == true;
     }
 
     private void ChkStartWithWindows_Changed(object sender, RoutedEventArgs e)

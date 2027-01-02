@@ -27,14 +27,15 @@ if (-not (Test-Path $TinyAsrDir)) {
 
 git -C $TinyAsrDir sparse-checkout set --no-cone `
     /src/ /include/ /Cargo.toml /LICENSE `
-    /models/en-es-it-pt.tzf.gz /models/silero_vad.onnx.gz
+    /models/en.tzf.gz /models/silero_vad.onnx.gz /models/tinypar.tpar.gz
 
 git -C $TinyAsrDir fetch --depth 1 --filter=blob:none origin $TinyAsrCommit
 git -C $TinyAsrDir checkout --force FETCH_HEAD
 
 New-Item -ItemType Directory -Force -Path $AssetsDir | Out-Null
-Copy-Item "$TinyAsrDir\models\en-es-it-pt.tzf.gz" "$AssetsDir\en-es-it-pt.tzf.gz" -Force
+Copy-Item "$TinyAsrDir\models\en.tzf.gz" "$AssetsDir\en.tzf.gz" -Force
 Copy-Item "$TinyAsrDir\models\silero_vad.onnx.gz" "$AssetsDir\silero_vad.onnx.gz" -Force
+Copy-Item "$TinyAsrDir\models\tinypar.tpar.gz" "$AssetsDir\tinypar.tpar.gz" -Force
 
 Write-Host "==> Fetching ggml-org/llama.cpp source (pinned tag $LlamaCppTag)..." -ForegroundColor Cyan
 if (-not (Test-Path "$LlamaCppDir\CMakeLists.txt")) {

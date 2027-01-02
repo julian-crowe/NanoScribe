@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -29,6 +30,8 @@ public partial class HudOverlayWindow : Window
 
     private readonly SolidColorBrush _activeBrush = new(System.Windows.Media.Color.FromRgb(0x1E, 0xE3, 0xFF));
     private readonly SolidColorBrush _idleDotBrush = new(System.Windows.Media.Color.FromRgb(0x78, 0x90, 0xA4));
+    private readonly SolidColorBrush _highlightBrush = new(System.Windows.Media.Color.FromArgb(0x66, 0xFB, 0xBF, 0x24));
+    private readonly SolidColorBrush _highlightFgBrush = new(System.Windows.Media.Color.FromRgb(0xFF, 0xE0, 0x82));
 
     private volatile float _targetLevel;
     private double _phase;
@@ -115,7 +118,45 @@ public partial class HudOverlayWindow : Window
         _targetLevel = Math.Clamp(level, 0f, 1f);
     }
 
-    public void SetState(HudState newState)
+    public void UpdatePreview(bool visible, string status, string text, IReadOnlySet<string>? highlightWords = null)
+    {
+        if (!visible)
+        {
+            PreviewCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        PreviewCard.Visibility = Visibility.Visible;
+        TxtPreviewStatus.Text = status;
+        TxtPreviewBody.Inlines.Clear();
+
+        if (string.IsNullOrEmpty(text))
+            return;
+
+        if (text.Length > 600)
+            text = text[^600..];
+
+        if (highlightWords == null || highlightWords.Count == 0)
+        {
+            TxtPreviewBody.Inlines.Add(new Run(text));
+            return;
+        }
+
+        string[] parts = text.Split(' ');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) TxtPreviewBody.Inlines.Add(new Run(" "));
+            string word = parts[i];
+            var run = new Run(word);
+            if (!string.IsNullOrEmpty(word) && highlightWords.Contains(word))
+            {
+                run.Background = _highlightBrush;
+                run.Foreground = _highlightFgBrush;
+            }
+            TxtPreviewBody.Inlines.Add(run);
+        }
+    }
+
+    public void SetState(HudState newState, bool keepPreviewVisible = false)
     {
         _state = newState;
         PositionAbovePrimaryTaskbar();
@@ -126,6 +167,8 @@ public partial class HudOverlayWindow : Window
                 IdleCapsule.Visibility = Visibility.Visible;
                 ActivePill.Visibility = Visibility.Collapsed;
                 SpinnerContainer.Visibility = Visibility.Collapsed;
+                if (!keepPreviewVisible)
+                    PreviewCard.Visibility = Visibility.Collapsed;
                 _targetLevel = 0f;
                 for (int i = 0; i < BarCount; i++) _heights[i] = 0;
                 UnhookRendering();

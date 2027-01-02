@@ -17,6 +17,13 @@ internal static class TinyAsrNative
         nuint errLen);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int tinyasr_set_para_file(
+        IntPtr models,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string paraPath,
+        byte[] err,
+        nuint errLen);
+
+    [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void tinyasr_set_threads(IntPtr models, uint threads);
 
     [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]

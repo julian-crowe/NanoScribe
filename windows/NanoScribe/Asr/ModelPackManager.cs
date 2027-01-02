@@ -38,6 +38,7 @@ internal sealed class PackSettings
 {
     public string ActivePack { get; set; } = ModelPackManager.BundledAsrFile;
     public string ActiveLang { get; set; } = ModelPackManager.DefaultLang;
+    public bool MigratedToEnV11 { get; set; }
     public List<InstalledPack> Packs { get; set; } = new();
 }
 
@@ -47,8 +48,9 @@ internal sealed class PackSettings
 /// </summary>
 public sealed class ModelPackManager
 {
-    public const string BundledAsrFile = "en-es-it-pt.tzf";
+    public const string BundledAsrFile = "en.tzf";
     public const string VadFile = "silero_vad.onnx";
+    public const string ParaFile = "tinypar.tpar";
     public const string DefaultLang = "en";
     public const string ModelsDownloadUrl = "https://github.com/dkaraush/tinyasr/tree/main/models";
 
@@ -66,9 +68,20 @@ public sealed class ModelPackManager
         Directory.CreateDirectory(ModelsDir);
         _settingsPath = Path.Combine(ModelsDir, "packs.json");
         _settings = LoadSettings();
+        if (!_settings.MigratedToEnV11)
+        {
+            if (_settings.ActivePack.Equals("en-es-it-pt.tzf", StringComparison.OrdinalIgnoreCase) &&
+                _settings.ActiveLang.Equals("en", StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.ActivePack = BundledAsrFile;
+            }
+            _settings.MigratedToEnV11 = true;
+            SaveSettings();
+        }
     }
 
     public string GetVadPath() => Path.Combine(ModelsDir, VadFile);
+    public string GetParaPath() => Path.Combine(ModelsDir, ParaFile);
 
     public (string packFile, string langCode) GetActiveSelection()
     {
@@ -100,7 +113,7 @@ public sealed class ModelPackManager
             valid.Insert(0, new InstalledPack
             {
                 FileName = BundledAsrFile,
-                Langs = new List<string> { "en", "es", "it", "pt" },
+                Langs = new List<string> { "en" },
                 BuiltIn = true
             });
         }
@@ -158,8 +171,13 @@ public sealed class ModelPackManager
     public void EnsureBundledModelsExtracted()
     {
         string modelsSrcDir = Path.Combine(AppContext.BaseDirectory, "models");
-        ExtractGzipIfNeeded(Path.Combine(modelsSrcDir, "en-es-it-pt.tzf.gz"), Path.Combine(ModelsDir, BundledAsrFile));
+        ExtractGzipIfNeeded(Path.Combine(modelsSrcDir, "en.tzf.gz"), Path.Combine(ModelsDir, BundledAsrFile));
         ExtractGzipIfNeeded(Path.Combine(modelsSrcDir, "silero_vad.onnx.gz"), GetVadPath());
+        string paraGz = Path.Combine(modelsSrcDir, "tinypar.tpar.gz");
+        if (File.Exists(paraGz))
+        {
+            try { ExtractGzipIfNeeded(paraGz, GetParaPath()); } catch { }
+        }
     }
 
     /// <summary>

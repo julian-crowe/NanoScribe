@@ -1,8 +1,8 @@
 <Window x:Class="NanoScribe.HudOverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Width="150"
-        Height="44"
+        Width="420"
+        Height="178"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -12,47 +12,79 @@
         Focusable="False"
         ShowActivated="False">
 
-    <Grid VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,4">
-        <!-- State 1: Ultra-thin idle capsule above taskbar -->
-        <Border x:Name="IdleCapsule"
-                Width="48"
-                Height="7"
-                CornerRadius="3.5"
-                Background="#CC111822"
-                BorderBrush="#669FB4C4"
+    <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,4">
+        <!-- Optional Live Scrolling Transcript Preview Card (OFF by default, ~3x ActivePill width) -->
+        <Border x:Name="PreviewCard"
+                Width="390"
+                MaxHeight="122"
+                CornerRadius="12"
+                Background="#EC111822"
+                BorderBrush="#801EE3FF"
                 BorderThickness="1"
+                Padding="13,8,13,9"
+                Margin="0,0,0,8"
                 HorizontalAlignment="Center"
-                VerticalAlignment="Bottom" />
-
-        <!-- State 2 & 3: Active pill with reactive waveform + optional processing spinner -->
-        <Border x:Name="ActivePill"
-                Height="28"
-                MinWidth="90"
-                CornerRadius="14"
-                Background="#F2111822"
-                BorderBrush="#881EE3FF"
-                BorderThickness="1"
-                Padding="12,4"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
                 Visibility="Collapsed">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Canvas x:Name="WaveCanvas" Width="66" Height="18" VerticalAlignment="Center" />
-
-                <!-- Rotating spinner shown on hotkey release while tinyasr finalizes -->
-                <Grid x:Name="SpinnerContainer"
-                      Width="16"
-                      Height="16"
-                      Margin="10,0,0,0"
-                      VerticalAlignment="Center"
-                      Visibility="Collapsed"
-                      RenderTransformOrigin="0.5,0.5">
-                    <Grid.RenderTransform>
-                        <RotateTransform x:Name="SpinnerRotate" Angle="0" />
-                    </Grid.RenderTransform>
-                    <Canvas x:Name="SpinnerCanvas" Width="16" Height="16" />
+            <StackPanel>
+                <TextBlock x:Name="TxtPreviewStatus"
+                           Text="Listening…"
+                           FontSize="10.5"
+                           FontWeight="SemiBold"
+                           Foreground="#991EE3FF"
+                           Margin="0,0,0,3" />
+                <Grid MaxHeight="88" ClipToBounds="True">
+                    <TextBlock x:Name="TxtPreviewBody"
+                               FontSize="13.5"
+                               LineHeight="18"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Bottom"
+                               Foreground="#F2F5F7" />
                 </Grid>
             </StackPanel>
         </Border>
-    </Grid>
+
+        <Grid HorizontalAlignment="Center">
+            <!-- State 1: Ultra-thin idle capsule above taskbar -->
+            <Border x:Name="IdleCapsule"
+                    Width="48"
+                    Height="7"
+                    CornerRadius="3.5"
+                    Background="#CC111822"
+                    BorderBrush="#669FB4C4"
+                    BorderThickness="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom" />
+
+            <!-- State 2 & 3: Active pill with reactive waveform + optional processing spinner -->
+            <Border x:Name="ActivePill"
+                    Height="28"
+                    MinWidth="90"
+                    CornerRadius="14"
+                    Background="#F2111822"
+                    BorderBrush="#881EE3FF"
+                    BorderThickness="1"
+                    Padding="12,4"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <Canvas x:Name="WaveCanvas" Width="66" Height="18" VerticalAlignment="Center" />
+
+                    <!-- Rotating spinner shown on hotkey release while tinyasr finalizes -->
+                    <Grid x:Name="SpinnerContainer"
+                          Width="16"
+                          Height="16"
+                          Margin="10,0,0,0"
+                          VerticalAlignment="Center"
+                          Visibility="Collapsed"
+                          RenderTransformOrigin="0.5,0.5">
+                        <Grid.RenderTransform>
+                            <RotateTransform x:Name="SpinnerRotate" Angle="0" />
+                        </Grid.RenderTransform>
+                        <Canvas x:Name="SpinnerCanvas" Width="16" Height="16" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </StackPanel>
 </Window>

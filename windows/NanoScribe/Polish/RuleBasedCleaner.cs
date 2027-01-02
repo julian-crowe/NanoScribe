@@ -10,7 +10,7 @@ namespace NanoScribe.Polish;
 public static class RuleBasedCleaner
 {
     private static readonly Regex FillerRegex = new(
-        @"(?i)(?:^|(?<=[\s,.!?;:]))(?:u+m+|u+h+|e+r+m*|a+h+|h+m+)(?=$|[\s,.!?;:])[,]?\s*",
+        @"(?i)(?:^|(?<=[ \t\n,.!?;:]))(?:u+m+|u+h+|e+r+m*|a+h+|h+m+)(?=$|[ \t\n,.!?;:])[,]?[ \t]*",
         RegexOptions.Compiled);
 
     private static readonly HashSet<string> AllowedDoubles = new(StringComparer.OrdinalIgnoreCase)
@@ -45,10 +45,12 @@ public static class RuleBasedCleaner
         if (string.IsNullOrWhiteSpace(raw)) return raw;
 
         string text = FillerRegex.Replace(raw, " ");
-        text = Regex.Replace(text, @"\s+([,.!?;:])", "$1");
-        text = Regex.Replace(text, @"([.!?])\s*,+\s*", "$1 ");
-        text = Regex.Replace(text, @"^[,;:]+\s*", "");
-        text = Regex.Replace(text, @"\s{2,}", " ").Trim();
+        text = Regex.Replace(text, @"[ \t]+([,.!?;:])", "$1");
+        text = Regex.Replace(text, @"([.!?])[ \t]*,+[ \t]*", "$1 ");
+        text = Regex.Replace(text, @"^[,;:]+[ \t]*", "");
+        text = Regex.Replace(text, @"[ \t]{2,}", " ");
+        text = Regex.Replace(text, @"[ \t]*\r?\n[ \t]*", "\n");
+        text = Regex.Replace(text, @"\n{3,}", "\n\n").Trim();
 
         text = StutterRegex.Replace(text, m =>
         {

@@ -34,6 +34,8 @@ class DictationForegroundService : Service() {
         private const val ACTION_START = "com.local.voicetranscription.ACTION_START"
         private const val ACTION_FINISH = "com.local.voicetranscription.ACTION_FINISH"
         private const val ACTION_CANCEL = "com.local.voicetranscription.ACTION_CANCEL"
+        private const val EXTRA_CONTEXT_TITLE = "extra_context_title"
+        private const val EXTRA_CONTEXT_BEFORE = "extra_context_before"
 
         @Volatile
         private var levelCallback: ((Float) -> Unit)? = null
@@ -46,6 +48,8 @@ class DictationForegroundService : Service() {
 
         fun startRecording(
             context: Context,
+            contextTitle: String? = null,
+            contextBeforeCaret: String? = null,
             onLevel: (Float) -> Unit,
             onError: (String) -> Unit
         ) {
@@ -53,6 +57,8 @@ class DictationForegroundService : Service() {
             errorCallback = onError
             val intent = Intent(context, DictationForegroundService::class.java).apply {
                 action = ACTION_START
+                putExtra(EXTRA_CONTEXT_TITLE, contextTitle)
+                putExtra(EXTRA_CONTEXT_BEFORE, contextBeforeCaret)
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -88,7 +94,10 @@ class DictationForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> handleStart()
+            ACTION_START -> handleStart(
+                intent.getStringExtra(EXTRA_CONTEXT_TITLE),
+                intent.getStringExtra(EXTRA_CONTEXT_BEFORE)
+            )
             ACTION_FINISH -> handleFinish()
             ACTION_CANCEL -> handleCancel()
             else -> stopSelf()
@@ -96,7 +105,7 @@ class DictationForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun handleStart() {
+    private fun handleStart(contextTitle: String?, contextBeforeCaret: String?) {
         try {
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -119,7 +128,7 @@ class DictationForegroundService : Service() {
             audioCapture?.stop()
             audioCapture = null
 
-            val sessionOk = engine.startSession()
+            val sessionOk = engine.startSession(contextTitle, contextBeforeCaret)
             if (!sessionOk) {
                 notifyError("Failed to initialize speech engine")
                 stopSelfOnMain()

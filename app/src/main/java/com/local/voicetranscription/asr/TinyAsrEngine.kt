@@ -54,12 +54,22 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
     }
 
+    interface StreamListener {
+        fun onCommitSentence(index: Int, rawText: String)
+        fun onLiveUpdate(committedText: String, partialText: String)
+    }
+
+    @Volatile
+    var streamListener: StreamListener? = null
+
     private var pinned = false
     private var bigCores = 2
     private var modelsPtr = 0L
     private var loadedModelFile: String? = null
     private var sessionPtr = 0L
     private val committedWords = mutableListOf<WordToken>()
+    private var commitSentenceCount = 0
+    private var lastPartialText = ""
 
     private data class WordToken(val text: String, val join: Boolean)
 
@@ -137,7 +147,7 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
     }
 
-    fun startSession(): Boolean {
+    fun startSession(contextTitle: String? = null, contextBeforeCaret: String? = null): Boolean {
         cancelIdleUnload()
         return try {
             worker.submit(Callable {
@@ -147,14 +157,19 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
                     sessionPtr = 0L
                 }
                 committedWords.clear()
+                commitSentenceCount = 0
+                lastPartialText = ""
                 val (_, activeLang) = packManager.getActiveSelection()
                 sessionPtr = TinyAsrNative.nativeSessionNew(modelsPtr, activeLang, BEAM_WIDTH)
                 if (sessionPtr != 0L) {
                     val customWords = com.local.voicetranscription.polish.SmartPolishEngine
                         .getInstance(appContext)
                         .customDictionaryWords
-                    if (customWords.isNotBlank()) {
-                        TinyAsrNative.nativeSessionSetContext(sessionPtr, null, customWords)
+                    val titleArg = contextTitle?.takeIf { it.isNotBlank() }
+                    val descArg = contextBeforeCaret?.takeIf { it.isNotBlank() }
+                    val capArg = customWords.takeIf { it.isNotBlank() }
+                    if (titleArg != null || descArg != null || capArg != null) {
+                        TinyAsrNative.nativeSessionSetContext(sessionPtr, titleArg, descArg, capArg)
                     }
                 }
                 sessionPtr != 0L
@@ -209,6 +224,11 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         val modelDir = packManager.modelsDir
         copyAssetIfNeeded(ModelPackManager.BUNDLED_ASR_FILE, File(modelDir, ModelPackManager.BUNDLED_ASR_FILE))
         copyAssetIfNeeded(ModelPackManager.VAD_FILE, packManager.getVadFile())
+        try {
+            copyAssetIfNeeded(ModelPackManager.PARA_FILE, packManager.getParaFile())
+        } catch (e: Exception) {
+            Log.w(TAG, "tinypar asset extraction skipped: ${e.message}")
+        }
     }
 
     private fun ensureLoadedOnWorker(): Boolean {
@@ -252,6 +272,10 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
 
         loadedModelFile = targetPack
+        val paraFile = packManager.getParaFile()
+        if (paraFile.exists() && paraFile.length() > 1024) {
+            TinyAsrNative.nativeSetParaFile(modelsPtr, paraFile.absolutePath)
+        }
         val langs = TinyAsrNative.nativeGetModelLangs(modelsPtr).filter { it.isNotBlank() }
         if (langs.isNotEmpty()) {
             packManager.registerPack(targetPack, langs)
@@ -280,21 +304,66 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
     }
 
+    private fun copyGzipAssetIfNeeded(assetName: String, outFile: File) {
+        if (outFile.exists() && outFile.length() > 1024) return
+        val tmpFile = File(outFile.parentFile, "${outFile.name}.tmp")
+        appContext.assets.open(assetName).use { raw ->
+            java.util.zip.GZIPInputStream(raw).use { gz ->
+                FileOutputStream(tmpFile).use { out ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        val read = gz.read(buf)
+                        if (read <= 0) break
+                        out.write(buf, 0, read)
+                    }
+                    out.flush()
+                }
+            }
+        }
+        if (outFile.exists()) outFile.delete()
+        if (!tmpFile.renameTo(outFile)) {
+            throw IllegalStateException("Failed to rename ${tmpFile.name} to ${outFile.name}")
+        }
+    }
+
     private fun parseEvents(jsonStr: String) {
         if (jsonStr.isBlank() || jsonStr == "[]") return
         try {
             val arr = JSONArray(jsonStr)
+            var dirty = false
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 when (obj.optString("type")) {
                     "commit" -> {
                         val words = obj.optJSONArray("words") ?: continue
+                        val chunkTokens = mutableListOf<WordToken>()
                         for (j in 0 until words.length()) {
                             val w = words.optJSONObject(j) ?: continue
                             val text = w.optString("text", "")
                             if (text.isNotEmpty()) {
-                                committedWords.add(WordToken(text, w.optBoolean("join", false)))
+                                val tok = WordToken(text, w.optBoolean("join", false))
+                                committedWords.add(tok)
+                                chunkTokens.add(tok)
                             }
+                        }
+                        if (chunkTokens.isNotEmpty()) {
+                            val chunkText = joinTokens(chunkTokens)
+                            val idx = commitSentenceCount++
+                            lastPartialText = ""
+                            dirty = true
+                            val listener = streamListener
+                            if (listener != null && chunkText.isNotEmpty()) {
+                                mainHandler.post { listener.onCommitSentence(idx, chunkText) }
+                            }
+                        }
+                    }
+                    "partial" -> {
+                        val open = readWordArray(obj.optJSONArray("open"))
+                        val tail = readWordArray(obj.optJSONArray("tail"))
+                        val combined = joinTokens(open + tail)
+                        if (combined != lastPartialText) {
+                            lastPartialText = combined
+                            dirty = true
                         }
                     }
                     "replace" -> {
@@ -307,7 +376,17 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
                                 committedWords.add(WordToken(text, w.optBoolean("join", false)))
                             }
                         }
+                        lastPartialText = ""
+                        dirty = true
                     }
+                }
+            }
+            if (dirty) {
+                val listener = streamListener
+                if (listener != null) {
+                    val committedSnapshot = joinTokens(committedWords)
+                    val partialSnapshot = lastPartialText
+                    mainHandler.post { listener.onLiveUpdate(committedSnapshot, partialSnapshot) }
                 }
             }
         } catch (e: Exception) {
@@ -315,9 +394,22 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
     }
 
-    private fun buildFinalText(): String {
+    private fun readWordArray(arr: JSONArray?): List<WordToken> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<WordToken>()
+        for (j in 0 until arr.length()) {
+            val w = arr.optJSONObject(j) ?: continue
+            val text = w.optString("text", "")
+            if (text.isNotEmpty()) {
+                list.add(WordToken(text, w.optBoolean("join", false)))
+            }
+        }
+        return list
+    }
+
+    private fun joinTokens(tokens: List<WordToken>): String {
         val sb = StringBuilder()
-        for (token in committedWords) {
+        for (token in tokens) {
             if (sb.isNotEmpty() && !token.join && !sb.endsWith("\n")) {
                 sb.append(' ')
             }
@@ -325,6 +417,8 @@ class TinyAsrEngine private constructor(private val appContext: Context) {
         }
         return sb.toString().trim()
     }
+
+    private fun buildFinalText(): String = joinTokens(committedWords)
 
     private fun scheduleIdleUnload() {
         mainHandler.removeCallbacks(idleUnloadRunnable)

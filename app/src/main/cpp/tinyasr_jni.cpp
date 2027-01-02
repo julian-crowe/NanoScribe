@@ -129,6 +129,24 @@ Java_com_local_voicetranscription_asr_TinyAsrNative_nativeLoadModels(
     return reinterpret_cast<jlong>(models);
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSetParaFile(
+    JNIEnv *env, jobject, jlong modelsPtr, jstring jParaPath
+) {
+    if (modelsPtr == 0 || jParaPath == nullptr) return JNI_FALSE;
+    auto *models = reinterpret_cast<tinyasr_models *>(modelsPtr);
+    const char *paraPath = env->GetStringUTFChars(jParaPath, nullptr);
+    char err[512] = {0};
+    int ok = tinyasr_set_para_file(models, paraPath, err, sizeof(err));
+    env->ReleaseStringUTFChars(jParaPath, paraPath);
+    if (ok != 1) {
+        LOGE("tinyasr_set_para_file failed: %s", err);
+        return JNI_FALSE;
+    }
+    LOGI("Loaded tinypar paragraph model");
+    return JNI_TRUE;
+}
+
 JNIEXPORT jobjectArray JNICALL
 Java_com_local_voicetranscription_asr_TinyAsrNative_nativeGetModelLangs(
     JNIEnv *env, jobject, jlong modelsPtr
@@ -181,17 +199,19 @@ Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionNew(
 
 JNIEXPORT void JNICALL
 Java_com_local_voicetranscription_asr_TinyAsrNative_nativeSessionSetContext(
-    JNIEnv *env, jobject, jlong sessionPtr, jstring jTitle, jstring jCustomWords
+    JNIEnv *env, jobject, jlong sessionPtr, jstring jTitle, jstring jDescription, jstring jCaption
 ) {
     if (sessionPtr == 0) return;
     auto *session = reinterpret_cast<tinyasr_session *>(sessionPtr);
     const char *title = jTitle != nullptr ? env->GetStringUTFChars(jTitle, nullptr) : nullptr;
-    const char *words = jCustomWords != nullptr ? env->GetStringUTFChars(jCustomWords, nullptr) : nullptr;
+    const char *desc  = jDescription != nullptr ? env->GetStringUTFChars(jDescription, nullptr) : nullptr;
+    const char *cap   = jCaption != nullptr ? env->GetStringUTFChars(jCaption, nullptr) : nullptr;
 
-    tinyasr_session_set_context(session, title, words, nullptr, 1.3f);
+    tinyasr_session_set_context(session, title, desc, cap, 1.3f);
 
     if (title != nullptr) env->ReleaseStringUTFChars(jTitle, title);
-    if (words != nullptr) env->ReleaseStringUTFChars(jCustomWords, words);
+    if (desc != nullptr)  env->ReleaseStringUTFChars(jDescription, desc);
+    if (cap != nullptr)   env->ReleaseStringUTFChars(jCaption, cap);
 }
 
 JNIEXPORT jstring JNICALL

@@ -15,7 +15,7 @@ import java.util.Locale
 object RuleBasedCleaner {
 
     private val FILLER_REGEX = Regex(
-        """(?i)(?:^|(?<=[\s,.!?;:]))(?:u+m+|u+h+|e+r+m*|a+h+|h+m+)(?=$|[\s,.!?;:])[,]?\s*"""
+        """(?i)(?:^|(?<=[ \t\n,.!?;:]))(?:u+m+|u+h+|e+r+m*|a+h+|h+m+)(?=$|[ \t\n,.!?;:])[,]?[ \t]*"""
     )
 
     private val ALLOWED_DOUBLES = setOf("had", "that", "very", "really", "bye", "no", "so", "ha")
@@ -41,11 +41,13 @@ object RuleBasedCleaner {
         // 1. Strip standalone hesitation fillers
         var text = FILLER_REGEX.replace(raw, " ")
 
-        // Clean orphaned leading/double punctuation left behind by removed fillers
-        text = text.replace(Regex("""\s+([,.!?;:])"""), "$1")
-        text = text.replace(Regex("""([.!?])\s*,+\s*"""), "$1 ")
-        text = text.replace(Regex("""^[,;:]+\s*"""), "")
-        text = text.replace(Regex("""\s{2,}"""), " ").trim()
+        // Clean orphaned leading/double punctuation left behind by removed fillers (preserving \n / \n\n paragraphs)
+        text = text.replace(Regex("""[ \t]+([,.!?;:])"""), "$1")
+        text = text.replace(Regex("""([.!?])[ \t]*,+[ \t]*"""), "$1 ")
+        text = text.replace(Regex("""^[,;:]+[ \t]*"""), "")
+        text = text.replace(Regex("""[ \t]{2,}"""), " ")
+        text = text.replace(Regex("""[ \t]*\r?\n[ \t]*"""), "\n")
+        text = text.replace(Regex("""\n{3,}"""), "\n\n").trim()
 
         // 2. Deduplicate immediate accidental word stutters
         text = STUTTER_REGEX.replace(text) { match ->

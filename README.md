@@ -10,10 +10,12 @@ Runs completely locally on your device with **zero internet access**, powered by
 </div>
 
 - **Zero Internet Access:** Android declares **no `INTERNET` permission** at all (enforced offline by the OS kernel); Windows makes zero network calls. Your voice never leaves your device.
-- **Instant On-Device Speed:** Quantized INT4 Zipformer2 with ARM64 (`NEON` / `dotprod` / `i8mm`) and x64 (`AVX2` / `AVX-VNNI`) SIMD kernels—streams while you speak and finishes in milliseconds.
-- **75 Languages, Still 100% Offline:** English (plus Spanish, Italian, and Portuguese) is built in out of the box. Import any other `.tzf.gz` language pack from your local files—no in-app downloader needed.
-- **New - Enhanced AI (Optional, 0 MB):** Instant on-device cleanup switch—removes verbal filler words (*um, uh, erm*), deduplicates stutters, formats spoken numbered lists, and adds a **Personal Dictionary** for custom names & jargon (`0 ms`, all 75 languages).
-- **New - Enhanced AI Plus (Optional, ~460 MB `.gguf`):** Local AI neural rewrite powered by `llama.cpp`—resolves mid-sentence self-corrections (*"Wednesday—no, Thursday"*), adds smart punctuation & dialogue quotes, and fixes contextual transcription errors 100% offline.
+- **Instant On-Device Speed & Upgraded English Engine:** Dedicated quantized INT4 English Zipformer2 (`en.tzf`, **~26% fewer errors** with built-in `.tpnc` punctuation/capitalization transformer, noise/echo rejection, and `AVX-512` / `AVX2` / `NEON` SIMD kernels)—streams while you speak and finishes in milliseconds.
+- **75 Languages, Still 100% Offline:** Dedicated high-accuracy English (`en`) is built in out of the box. Import any other `.tzf.gz` language pack (Spanish, Italian, Portuguese, French, German, Japanese, and 70+ more) from your local files—no in-app downloader needed.
+- **New - Live Scrolling Transcript Preview (Toggleable, ON by default):** Floating preview card above your dictation bar (both Android & Windows 11) showing live words as you speak—with subtle warm-gold highlights whenever spelling, capitalization, punctuation, or Enhanced AI corrections update on the fly, plus Hybrid Mode C background sentence polishing (`~6×` faster finish on long dictations).
+- **New - Automatic Context Biasing & Offline Paragraphing (`TinyPar`):** Always-on local context biasing (active window/app title + up to 500 chars before the caret, skipping passwords) boosts spelling of names & jargon already on screen, while bundled `TinyPar` inserts natural offline paragraph breaks (`\n\n`) on multi-topic dictations.
+- **Enhanced AI (Optional, 0 MB):** Instant on-device cleanup switch—removes verbal filler words (*um, uh, erm*), deduplicates stutters, formats spoken numbered lists, and adds a **Personal Dictionary** for custom names & jargon (`0 ms`, all 75 languages).
+- **Enhanced AI Plus (Optional, ~460 MB `.gguf`):** Local AI neural rewrite powered by `llama.cpp`—resolves mid-sentence self-corrections (*"Wednesday—no, Thursday"*), adds smart punctuation & dialogue quotes, and fixes contextual transcription errors 100% offline.
 - **Verifiable Cloud Builds:** Official release APKs and Windows ZIPs are compiled directly from this public source code by GitHub Actions with `SHA256SUMS.txt`.
 
 > **Quick Download:** Regular users do **not** need to build from source or run any scripts—grab the latest `NanoScribe-Android-*.apk` or `NanoScribe-Windows-*.zip` from [**Releases**](../../releases).
@@ -101,7 +103,7 @@ A lightweight `.NET 10` WPF desktop utility that stays quietly in the system tra
 
 ## Adding Extra Languages (100% Offline, Both Platforms)
 
-English (`en`), Spanish (`es`), Italian (`it`), and Portuguese (`pt`) are included by default. To add any of `tinyasr`'s **75 languages** without granting NanoScribe internet access:
+Dedicated high-accuracy English (`en`) is included by default. To add any of `tinyasr`'s **75 languages** (including Spanish, Italian, Portuguese, French, German, Japanese, and more) without granting NanoScribe internet access:
 1. Open [`dkaraush/tinyasr/models`](https://github.com/dkaraush/tinyasr/tree/main/models) in your normal web browser and download any `.tzf.gz` pack (e.g., `fr-de.tzf.gz`, `nl-sv-no-da-is-af.tzf.gz`, `ja.tzf.gz`).
 2. Inside NanoScribe, click **Import Language Pack** and select the downloaded file.
 3. NanoScribe extracts, validates, and auto-discovers every language inside the pack locally.

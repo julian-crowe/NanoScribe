@@ -22,11 +22,17 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.text.InputType
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
+import android.text.style.ForegroundColorSpan
 import android.widget.ImageView
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import com.local.voicetranscription.R
 import com.local.voicetranscription.asr.TinyAsrEngine
+import com.local.voicetranscription.polish.RuleBasedCleaner
 import com.local.voicetranscription.polish.SmartPolishEngine
 import com.local.voicetranscription.ui.ReactiveWaveformView
 import kotlin.math.abs
@@ -42,9 +48,13 @@ class DictationAccessibilityService : AccessibilityService() {
         private const val TAG = "DictationA11yService"
         const val PREFS = "voice_transcription_prefs"
         const val KEY_NEEDS_SYSTEM_OVERLAY = "needs_system_overlay"
+        const val KEY_LIVE_PREVIEW = "live_preview_enabled"
         private const val KEY_OVERLAY_X = "overlay_x"
         private const val KEY_OVERLAY_Y = "overlay_y"
         private const val HIDE_DEBOUNCE_MS = 60L
+        private const val HIGHLIGHT_DURATION_MS = 1600L
+        private const val HIGHLIGHT_COLOR = 0x70FBBF24.toInt()    // Subtle warm gold highlight bg
+        private const val HIGHLIGHT_FG_COLOR = 0xFFFFE082.toInt() // Warm gold highlight text
         private val COMMON_PLACEHOLDERS = setOf(
             "message", "text message", "chat", "reply", "comment",
             "caption", "broadcast", "search", "ask anything", "say something"
@@ -63,6 +73,9 @@ class DictationAccessibilityService : AccessibilityService() {
     private lateinit var overlayView: View
     private lateinit var overlayParams: WindowManager.LayoutParams
 
+    private lateinit var previewCard: View
+    private lateinit var txtPreviewStatus: TextView
+    private lateinit var txtPreviewBody: TextView
     private lateinit var idleContainer: View
     private lateinit var recordingContainer: View
     private lateinit var btnCancel: View
@@ -70,6 +83,20 @@ class DictationAccessibilityService : AccessibilityService() {
     private lateinit var confirmIcon: ImageView
     private lateinit var confirmProgress: ProgressBar
     private lateinit var waveformView: ReactiveWaveformView
+
+    // Hybrid Mode C per-sentence state
+    private val hybridRawSentences = mutableListOf<String>()
+    private val hybridPolishedSentences = mutableMapOf<Int, String>()
+    private val hybridSentenceCache = mutableMapOf<String, String>()
+    private val highlightExpiryMs = mutableMapOf<String, Long>()
+    private var livePartialDisplay = ""
+    private var lastDisplayedText = ""
+    private var holdingPreviewUntilMs = 0L
+    private val clearHighlightRunnable = Runnable { refreshPreviewDisplay() }
+    private val dismissPreviewRunnable = Runnable {
+        holdingPreviewUntilMs = 0L
+        if (uiState == UiState.IDLE) previewCard.visibility = View.GONE
+    }
 
     private var overlayAttached = false
     private var uiState = UiState.HIDDEN
@@ -146,6 +173,9 @@ class DictationAccessibilityService : AccessibilityService() {
         val inflater = LayoutInflater.from(this)
         overlayView = inflater.inflate(R.layout.overlay_dictation, null)
 
+        previewCard = overlayView.findViewById(R.id.previewCard)
+        txtPreviewStatus = overlayView.findViewById(R.id.txtPreviewStatus)
+        txtPreviewBody = overlayView.findViewById(R.id.txtPreviewBody)
         idleContainer = overlayView.findViewById(R.id.idleContainer)
         recordingContainer = overlayView.findViewById(R.id.recordingContainer)
         btnCancel = overlayView.findViewById(R.id.btnCancel)
@@ -239,29 +269,254 @@ class DictationAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun isLivePreviewEnabled(): Boolean {
+        return getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LIVE_PREVIEW, true)
+    }
+
+    private fun readCaretContext(): Pair<String?, String?> {
+        val node = findFocusedEditableNode() ?: lastEditableNode
+        val appTitle: String? = try {
+            val pkg = node?.packageName?.toString()
+            if (!pkg.isNullOrBlank()) {
+                val ai = packageManager.getApplicationInfo(pkg, 0)
+                packageManager.getApplicationLabel(ai).toString()
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+
+        val beforeCaret: String? = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val ic = inputMethod?.currentInputConnection
+                val surrounding = ic?.getSurroundingText(500, 0, 0)
+                if (surrounding != null) {
+                    val end = minOf(surrounding.selectionStart, surrounding.selectionEnd)
+                        .coerceIn(0, surrounding.text.length)
+                    surrounding.text.subSequence(0, end).toString().trim().takeLast(500).takeIf { it.isNotEmpty() }
+                } else null
+            } else null
+        } catch (_: Exception) {
+            null
+        } ?: try {
+            if (node != null && !node.isPassword) {
+                val raw = node.text?.toString() ?: ""
+                val sel = node.textSelectionStart
+                val end = if (sel in 1..raw.length) sel else raw.length
+                raw.substring(0, end).trim().takeLast(500).takeIf { it.isNotEmpty() }
+            } else null
+        } catch (_: Exception) {
+            null
+        }
+        return appTitle to beforeCaret
+    }
+
     private fun startDictation() {
         if (uiState != UiState.IDLE) return
         // Capture current editable focus before starting
         findFocusedEditableNode()?.let { lastEditableNode = it }
 
+        hybridRawSentences.clear()
+        hybridPolishedSentences.clear()
+        hybridSentenceCache.clear()
+        highlightExpiryMs.clear()
+        livePartialDisplay = ""
+        lastDisplayedText = ""
+        holdingPreviewUntilMs = 0L
+        mainHandler.removeCallbacks(clearHighlightRunnable)
+        mainHandler.removeCallbacks(dismissPreviewRunnable)
+
+        val previewOn = isLivePreviewEnabled()
+        if (previewOn) {
+            txtPreviewStatus.text = "Listening…"
+            txtPreviewBody.text = ""
+        }
+
         setUiState(UiState.RECORDING)
         waveformView.startAnimating()
 
-        // Preload Enhanced AI Plus .gguf model concurrently in the background while the user speaks
-        val (_, activeLang) = TinyAsrEngine.getInstance(applicationContext).packManager.getActiveSelection()
-        SmartPolishEngine.getInstance(applicationContext).warmUpAsync(activeLang)
+        val asrEngine = TinyAsrEngine.getInstance(applicationContext)
+        val polishEngine = SmartPolishEngine.getInstance(applicationContext)
+        val (_, activeLang) = asrEngine.packManager.getActiveSelection()
+        polishEngine.warmUpAsync(activeLang)
+
+        val (ctxTitle, ctxBefore) = readCaretContext()
+        val hasGguf = polishEngine.isEnabled && polishEngine.getImportedGgufFileName() != null
+
+        asrEngine.streamListener = object : TinyAsrEngine.StreamListener {
+            override fun onCommitSentence(index: Int, rawText: String) {
+                if (uiState != UiState.RECORDING) return
+                while (hybridRawSentences.size <= index) hybridRawSentences.add("")
+                hybridRawSentences[index] = rawText
+
+                if (polishEngine.isEnabled) {
+                    val ruleCleaned = RuleBasedCleaner.clean(rawText, allowMultiLineLists = false)
+                    if (ruleCleaned != rawText) {
+                        markDiffWords(rawText, ruleCleaned)
+                        hybridPolishedSentences[index] = ruleCleaned
+                    }
+                    // Hybrid Mode C: asynchronously polish finalized commit sentence via S1-mini
+                    if (hasGguf && activeLang.equals("en", ignoreCase = true)) {
+                        polishEngine.polishAsync(
+                            rawTranscript = rawText,
+                            activeLang = activeLang,
+                            isMultiLineField = false
+                        ) { polished ->
+                            if (uiState == UiState.RECORDING || uiState == UiState.FINALIZING) {
+                                if (polished.isNotBlank()) {
+                                    markDiffWords(hybridPolishedSentences[index] ?: rawText, polished)
+                                    hybridPolishedSentences[index] = polished
+                                    hybridSentenceCache[rawText.trim()] = polished.trim()
+                                    if (previewOn) {
+                                        txtPreviewStatus.text = "Enhanced AI Plus"
+                                        refreshPreviewDisplay()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (previewOn) refreshPreviewDisplay()
+            }
+
+            override fun onLiveUpdate(committedText: String, partialText: String) {
+                if (uiState != UiState.RECORDING || !previewOn) return
+                livePartialDisplay = if (polishEngine.isEnabled && partialText.isNotEmpty()) {
+                    RuleBasedCleaner.clean(partialText, allowMultiLineLists = false)
+                } else {
+                    partialText
+                }
+                refreshPreviewDisplay()
+            }
+        }
 
         DictationForegroundService.startRecording(
             context = this,
+            contextTitle = ctxTitle,
+            contextBeforeCaret = ctxBefore,
             onLevel = { level ->
                 waveformView.setAudioLevel(level)
             },
             onError = { message ->
+                asrEngine.streamListener = null
                 waveformView.stopAnimating()
                 setUiState(UiState.IDLE)
                 Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             }
         )
+    }
+
+    private fun markDiffWords(before: String, after: String) {
+        if (before.trim() == after.trim()) return
+        val oldTokens = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val newTokens = after.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val oldExactCounts = oldTokens.groupingBy { it }.eachCount().toMutableMap()
+        val now = System.currentTimeMillis()
+        var added = false
+
+        // 1. Highlight any token whose exact text (spelling, capitalization, or punctuation) is new/changed
+        for (tok in newTokens) {
+            val rem = oldExactCounts[tok] ?: 0
+            if (rem > 0) {
+                oldExactCounts[tok] = rem - 1
+            } else {
+                highlightExpiryMs[tok] = now + HIGHLIGHT_DURATION_MS
+                added = true
+            }
+        }
+
+        // 2. If Enhanced AI deleted filler/self-correction words ("Wednesday, no Thursday" -> "Thursday"),
+        // highlight the first token at the point of divergence so the user sees the edit!
+        if (!added && oldTokens.size != newTokens.size && newTokens.isNotEmpty()) {
+            var i = 0
+            while (i < oldTokens.size && i < newTokens.size && oldTokens[i] == newTokens[i]) i++
+            val targetIdx = i.coerceAtMost(newTokens.size - 1)
+            highlightExpiryMs[newTokens[targetIdx]] = now + HIGHLIGHT_DURATION_MS
+            added = true
+        }
+
+        if (added) {
+            mainHandler.removeCallbacks(clearHighlightRunnable)
+            mainHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS + 80L)
+        }
+    }
+
+    private fun detectScreenRevisions(previous: String, current: String) {
+        if (previous.isEmpty() || previous == current) return
+        val oldTokens = previous.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val newTokens = current.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (oldTokens.isEmpty() || newTokens.isEmpty()) return
+
+        // Compare overlapping prefix tokens; ignore purely newly spoken words appended at the tail.
+        // Skip the very last token of `previous` if it was just a growing prefix of the same word
+        // (e.g. "run" -> "running" while mid-word).
+        val overlap = minOf(oldTokens.size, newTokens.size)
+        val now = System.currentTimeMillis()
+        var added = false
+        for (i in 0 until overlap) {
+            val oldT = oldTokens[i]
+            val newT = newTokens[i]
+            if (oldT != newT) {
+                val isGrowingLastWord = (i == oldTokens.size - 1) &&
+                    newT.lowercase().startsWith(oldT.lowercase()) &&
+                    newT.length > oldT.length &&
+                    newT.last().isLetter()
+                if (!isGrowingLastWord) {
+                    highlightExpiryMs[newT] = now + HIGHLIGHT_DURATION_MS
+                    added = true
+                }
+            }
+        }
+        if (added) {
+            mainHandler.removeCallbacks(clearHighlightRunnable)
+            mainHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS + 80L)
+        }
+    }
+
+    private fun refreshPreviewDisplay() {
+        if (!isLivePreviewEnabled()) return
+        if (uiState != UiState.RECORDING && uiState != UiState.FINALIZING && previewCard.visibility != View.VISIBLE) return
+        val combined = buildString {
+            for (i in hybridRawSentences.indices) {
+                val seg = hybridPolishedSentences[i] ?: hybridRawSentences[i]
+                if (seg.isNotBlank()) {
+                    if (isNotEmpty()) append(' ')
+                    append(seg)
+                }
+            }
+            if (livePartialDisplay.isNotBlank()) {
+                if (isNotEmpty()) append(' ')
+                append(livePartialDisplay)
+            }
+        }.takeLast(400)
+
+        detectScreenRevisions(lastDisplayedText, combined)
+        lastDisplayedText = combined
+
+        val now = System.currentTimeMillis()
+        highlightExpiryMs.entries.removeAll { it.value <= now }
+
+        val ssb = SpannableStringBuilder(combined)
+        if (highlightExpiryMs.isNotEmpty()) {
+            val matcher = Regex("\\S+").findAll(combined)
+            for (m in matcher) {
+                val exact = m.value
+                if (highlightExpiryMs.containsKey(exact)) {
+                    ssb.setSpan(
+                        BackgroundColorSpan(HIGHLIGHT_COLOR),
+                        m.range.first,
+                        m.range.last + 1,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                    ssb.setSpan(
+                        ForegroundColorSpan(HIGHLIGHT_FG_COLOR),
+                        m.range.first,
+                        m.range.last + 1,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                    )
+                }
+            }
+        }
+        txtPreviewBody.setText(ssb, TextView.BufferType.SPANNABLE)
     }
 
     @Volatile
@@ -282,45 +537,107 @@ class DictationAccessibilityService : AccessibilityService() {
 
     private fun finishDictation() {
         if (uiState != UiState.RECORDING) return
+        val asrEngine = TinyAsrEngine.getInstance(applicationContext)
+        asrEngine.streamListener = null
         waveformView.stopAnimating()
         cancelFinalizingRequested = false
         setUiState(UiState.FINALIZING)
 
+        val previewOn = isLivePreviewEnabled()
+        val polishEngine = SmartPolishEngine.getInstance(applicationContext)
+        val hasGguf = polishEngine.isEnabled && polishEngine.getImportedGgufFileName() != null
+        if (previewOn) {
+            txtPreviewStatus.text = if (hasGguf) "Polishing…" else "Finishing…"
+        }
+
         DictationForegroundService.finishRecording(this) { rawTranscript ->
-            if (cancelFinalizingRequested) {
-                return@finishRecording
-            }
+            if (cancelFinalizingRequested) return@finishRecording
             if (rawTranscript.isBlank()) {
                 val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
                 setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
                 return@finishRecording
             }
 
-            val polishEngine = SmartPolishEngine.getInstance(applicationContext)
-            if (!polishEngine.isEnabled) {
-                insertTextIntoFocusedField(rawTranscript)
-                val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
-                setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
-                return@finishRecording
-            }
-
-            val (_, activeLang) = TinyAsrEngine.getInstance(applicationContext)
-                .packManager
-                .getActiveSelection()
             val multiLine = isFocusedFieldMultiLine()
-
-            polishEngine.polishAsync(
-                rawTranscript = rawTranscript,
-                activeLang = activeLang,
-                isMultiLineField = multiLine
-            ) { polished ->
-                if (!cancelFinalizingRequested && polished.isNotBlank()) {
-                    insertTextIntoFocusedField(polished)
-                }
-                if (uiState == UiState.FINALIZING) {
+            val finalizeAndInsert: (String) -> Unit = { finalOut ->
+                val safeText = if (multiLine) finalOut else finalOut.replace(Regex("\\s*\\n+\\s*"), " ").trim()
+                if (!cancelFinalizingRequested && safeText.isNotBlank()) {
+                    // Insert IMMEDIATELY with zero artificial delay!
+                    insertTextIntoFocusedField(safeText)
+                    val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
+                    if (previewOn && stillFocused) {
+                        markDiffWords(rawTranscript, safeText)
+                        livePartialDisplay = safeText
+                        hybridRawSentences.clear()
+                        hybridPolishedSentences.clear()
+                        txtPreviewStatus.text = if (highlightExpiryMs.isNotEmpty()) "Enhanced AI Applied" else "Done"
+                        val holdMs = if (highlightExpiryMs.isNotEmpty()) 1600L else 500L
+                        holdingPreviewUntilMs = System.currentTimeMillis() + holdMs
+                        setUiState(UiState.IDLE)
+                        previewCard.visibility = View.VISIBLE
+                        refreshPreviewDisplay()
+                        mainHandler.removeCallbacks(dismissPreviewRunnable)
+                        mainHandler.postDelayed(dismissPreviewRunnable, holdMs)
+                    } else if (uiState == UiState.FINALIZING) {
+                        setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
+                    }
+                } else if (uiState == UiState.FINALIZING) {
                     val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
                     setUiState(if (stillFocused) UiState.IDLE else UiState.HIDDEN)
                 }
+            }
+
+            if (!polishEngine.isEnabled) {
+                finalizeAndInsert(rawTranscript)
+                return@finishRecording
+            }
+
+            val (_, activeLang) = asrEngine.packManager.getActiveSelection()
+            // Preserve TinyPar paragraph breaks (\n\n) by polishing paragraph-by-paragraph
+            // and reusing any background-polished sentences from Hybrid Mode C!
+            val paragraphs = rawTranscript.replace("\r\n", "\n")
+                .split(Regex("\\n\\n+"))
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+
+            if (paragraphs.size <= 1) {
+                val singlePara = paragraphs.firstOrNull() ?: rawTranscript
+                val exactCached = if (hasGguf) hybridSentenceCache[singlePara] else null
+                if (exactCached != null) {
+                    finalizeAndInsert(exactCached)
+                } else {
+                    polishEngine.polishAsync(
+                        rawTranscript = singlePara,
+                        activeLang = activeLang,
+                        isMultiLineField = multiLine
+                    ) { polished -> finalizeAndInsert(polished) }
+                }
+            } else {
+                // Polish each paragraph sequentially (reusing cached Hybrid Mode C sentences!)
+                val results = arrayOfNulls<String>(paragraphs.size)
+                fun polishNext(idx: Int) {
+                    if (cancelFinalizingRequested) return
+                    if (idx >= paragraphs.size) {
+                        finalizeAndInsert(results.filterNotNull().joinToString("\n\n"))
+                        return
+                    }
+                    val p = paragraphs[idx]
+                    val exact = if (hasGguf) hybridSentenceCache[p] else null
+                    if (exact != null) {
+                        results[idx] = exact
+                        polishNext(idx + 1)
+                    } else {
+                        polishEngine.polishAsync(
+                            rawTranscript = p,
+                            activeLang = activeLang,
+                            isMultiLineField = multiLine
+                        ) { polished ->
+                            results[idx] = polished.ifBlank { p }
+                            polishNext(idx + 1)
+                        }
+                    }
+                }
+                polishNext(0)
             }
         }
     }
@@ -344,6 +661,9 @@ class DictationAccessibilityService : AccessibilityService() {
             }
             UiState.IDLE -> {
                 attachOverlayIfNeeded()
+                if (System.currentTimeMillis() >= holdingPreviewUntilMs) {
+                    previewCard.visibility = View.GONE
+                }
                 idleContainer.visibility = View.VISIBLE
                 recordingContainer.visibility = View.GONE
                 confirmIcon.visibility = View.VISIBLE
@@ -353,6 +673,7 @@ class DictationAccessibilityService : AccessibilityService() {
             }
             UiState.RECORDING -> {
                 attachOverlayIfNeeded()
+                previewCard.visibility = if (isLivePreviewEnabled()) View.VISIBLE else View.GONE
                 idleContainer.visibility = View.GONE
                 recordingContainer.visibility = View.VISIBLE
                 confirmIcon.visibility = View.VISIBLE
@@ -362,6 +683,7 @@ class DictationAccessibilityService : AccessibilityService() {
             }
             UiState.FINALIZING -> {
                 attachOverlayIfNeeded()
+                previewCard.visibility = if (isLivePreviewEnabled()) View.VISIBLE else View.GONE
                 idleContainer.visibility = View.GONE
                 recordingContainer.visibility = View.VISIBLE
                 confirmIcon.visibility = View.GONE

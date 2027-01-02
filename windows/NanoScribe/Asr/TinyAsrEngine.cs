@@ -21,6 +21,11 @@ public sealed class TinyAsrEngine : IDisposable
     private readonly BlockingCollection<Action> _queue = new();
     private readonly Thread _workerThread;
     private readonly List<(string Text, bool Join)> _committedWords = new();
+    private int _commitSentenceCount;
+    private string _lastPartialText = string.Empty;
+
+    public event Action<int, string>? CommitSentenceReceived;
+    public event Action<string, string>? LiveUpdateReceived;
 
     private IntPtr _modelsPtr = IntPtr.Zero;
     private string? _loadedModelFile;
@@ -146,7 +151,7 @@ public sealed class TinyAsrEngine : IDisposable
         return tcs.Task;
     }
 
-    public Task<bool> StartSessionAsync(string? customWords = null)
+    public Task<bool> StartSessionAsync(string? customWords = null, string? contextTitle = null, string? contextBeforeCaret = null)
     {
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         Enqueue(() =>
@@ -164,6 +169,8 @@ public sealed class TinyAsrEngine : IDisposable
             }
 
             _committedWords.Clear();
+            _commitSentenceCount = 0;
+            _lastPartialText = string.Empty;
             var (_, activeLang) = PackManager.GetActiveSelection();
             var err = new byte[512];
             _sessionPtr = TinyAsrNative.tinyasr_session_new(
@@ -176,9 +183,12 @@ public sealed class TinyAsrEngine : IDisposable
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(customWords))
+            string? titleArg = string.IsNullOrWhiteSpace(contextTitle) ? null : contextTitle;
+            string? descArg = string.IsNullOrWhiteSpace(contextBeforeCaret) ? null : contextBeforeCaret;
+            string? capArg = string.IsNullOrWhiteSpace(customWords) ? null : customWords;
+            if (titleArg != null || descArg != null || capArg != null)
             {
-                TinyAsrNative.tinyasr_session_set_context(_sessionPtr, null, customWords, null, 1.3f);
+                TinyAsrNative.tinyasr_session_set_context(_sessionPtr, titleArg, descArg, capArg, 1.3f);
             }
             tcs.TrySetResult(true);
         });
@@ -268,6 +278,14 @@ public sealed class TinyAsrEngine : IDisposable
             uint threads = (uint)Math.Clamp(Environment.ProcessorCount / 3, 2, 6);
             TinyAsrNative.tinyasr_set_threads(_modelsPtr, threads);
 
+            // Load optional tinypar paragraph/line-break model when available
+            string paraPath = PackManager.GetParaPath();
+            if (File.Exists(paraPath) && new FileInfo(paraPath).Length > 1024)
+            {
+                var paraErr = new byte[512];
+                TinyAsrNative.tinyasr_set_para_file(_modelsPtr, paraPath, paraErr, (nuint)paraErr.Length);
+            }
+
             _loadedModelFile = targetPack;
             var langs = ReadModelLangs(_modelsPtr);
             if (langs.Count > 0)
@@ -316,34 +334,89 @@ public sealed class TinyAsrEngine : IDisposable
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.ValueKind != JsonValueKind.Array) return;
 
+            bool dirty = false;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (!item.TryGetProperty("type", out var typeProp)) continue;
                 string? type = typeProp.GetString();
-                if (type != "commit" && type != "replace") continue;
 
-                if (type == "replace") _committedWords.Clear();
-                if (!item.TryGetProperty("words", out var wordsEl) || wordsEl.ValueKind != JsonValueKind.Array)
-                    continue;
-
-                foreach (var w in wordsEl.EnumerateArray())
+                if (type == "commit")
                 {
-                    string text = w.TryGetProperty("text", out var t) ? (t.GetString() ?? "") : "";
-                    bool join = w.TryGetProperty("join", out var j) && j.ValueKind == JsonValueKind.True;
-                    if (!string.IsNullOrEmpty(text))
+                    if (!item.TryGetProperty("words", out var wordsEl) || wordsEl.ValueKind != JsonValueKind.Array)
+                        continue;
+
+                    var chunk = new List<(string Text, bool Join)>();
+                    foreach (var w in wordsEl.EnumerateArray())
                     {
-                        _committedWords.Add((text, join));
+                        string text = w.TryGetProperty("text", out var t) ? (t.GetString() ?? "") : "";
+                        bool join = w.TryGetProperty("join", out var j) && j.ValueKind == JsonValueKind.True;
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            _committedWords.Add((text, join));
+                            chunk.Add((text, join));
+                        }
+                    }
+
+                    if (chunk.Count > 0)
+                    {
+                        string chunkText = JoinTokens(chunk);
+                        int idx = _commitSentenceCount++;
+                        _lastPartialText = string.Empty;
+                        dirty = true;
+                        if (!string.IsNullOrEmpty(chunkText))
+                        {
+                            CommitSentenceReceived?.Invoke(idx, chunkText);
+                        }
                     }
                 }
+                else if (type == "partial")
+                {
+                    var tokens = new List<(string Text, bool Join)>();
+                    AppendWordArray(item, "open", tokens);
+                    AppendWordArray(item, "tail", tokens);
+                    string combined = JoinTokens(tokens);
+                    if (combined != _lastPartialText)
+                    {
+                        _lastPartialText = combined;
+                        dirty = true;
+                    }
+                }
+                else if (type == "replace")
+                {
+                    _committedWords.Clear();
+                    AppendWordArray(item, "words", _committedWords);
+                    _lastPartialText = string.Empty;
+                    dirty = true;
+                }
+            }
+
+            if (dirty && LiveUpdateReceived != null)
+            {
+                LiveUpdateReceived.Invoke(JoinTokens(_committedWords), _lastPartialText);
             }
         }
         catch { }
     }
 
-    private string BuildFinalText()
+    private static void AppendWordArray(JsonElement item, string propName, List<(string Text, bool Join)> target)
+    {
+        if (!item.TryGetProperty(propName, out var wordsEl) || wordsEl.ValueKind != JsonValueKind.Array)
+            return;
+        foreach (var w in wordsEl.EnumerateArray())
+        {
+            string text = w.TryGetProperty("text", out var t) ? (t.GetString() ?? "") : "";
+            bool join = w.TryGetProperty("join", out var j) && j.ValueKind == JsonValueKind.True;
+            if (!string.IsNullOrEmpty(text))
+            {
+                target.Add((text, join));
+            }
+        }
+    }
+
+    private static string JoinTokens(List<(string Text, bool Join)> tokens)
     {
         var sb = new StringBuilder();
-        foreach (var (text, join) in _committedWords)
+        foreach (var (text, join) in tokens)
         {
             if (sb.Length > 0 && !join && sb[^1] != '\n')
             {
@@ -353,6 +426,8 @@ public sealed class TinyAsrEngine : IDisposable
         }
         return sb.ToString().Trim();
     }
+
+    private string BuildFinalText() => JoinTokens(_committedWords);
 
     public void Dispose()
     {

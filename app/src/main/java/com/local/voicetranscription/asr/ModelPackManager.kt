@@ -37,14 +37,16 @@ data class LanguageOption(
 class ModelPackManager(private val appContext: Context) {
 
     companion object {
-        const val BUNDLED_ASR_FILE = "en-es-it-pt.tzf"
+        const val BUNDLED_ASR_FILE = "en.tzf"
         const val VAD_FILE = "silero_vad.onnx"
+        const val PARA_FILE = "tinypar.tpar"
         const val DEFAULT_LANG = "en"
         const val MODELS_DOWNLOAD_URL = "https://github.com/dkaraush/tinyasr/tree/main/models"
 
         private const val PREFS = "nanoscribe_lang_prefs"
         private const val KEY_ACTIVE_PACK = "active_pack"
         private const val KEY_ACTIVE_LANG = "active_lang"
+        private const val KEY_MIGRATED_EN_V11 = "migrated_to_en_v11"
         private const val INDEX_FILE = "packs.json"
     }
 
@@ -58,8 +60,18 @@ class ModelPackManager(private val appContext: Context) {
         get() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun getVadFile(): File = File(modelsDir, VAD_FILE)
+    fun getParaFile(): File = File(modelsDir, PARA_FILE)
 
     fun getActiveSelection(): Pair<String, String> {
+        if (!prefs.getBoolean(KEY_MIGRATED_EN_V11, false)) {
+            val savedPack = prefs.getString(KEY_ACTIVE_PACK, BUNDLED_ASR_FILE)
+            val savedLang = prefs.getString(KEY_ACTIVE_LANG, DEFAULT_LANG)
+            val editor = prefs.edit().putBoolean(KEY_MIGRATED_EN_V11, true)
+            if (savedPack == "en-es-it-pt.tzf" && savedLang.equals("en", ignoreCase = true)) {
+                editor.putString(KEY_ACTIVE_PACK, BUNDLED_ASR_FILE)
+            }
+            editor.apply()
+        }
         val pack = prefs.getString(KEY_ACTIVE_PACK, BUNDLED_ASR_FILE) ?: BUNDLED_ASR_FILE
         val lang = prefs.getString(KEY_ACTIVE_LANG, DEFAULT_LANG) ?: DEFAULT_LANG
         val packFile = File(modelsDir, pack)
@@ -110,7 +122,7 @@ class ModelPackManager(private val appContext: Context) {
                 0,
                 InstalledPack(
                     fileName = BUNDLED_ASR_FILE,
-                    langs = listOf("en", "es", "it", "pt"),
+                    langs = listOf("en"),
                     builtIn = true
                 )
             )

@@ -54,6 +54,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnImportPack: MaterialButton
     private lateinit var btnRemovePack: MaterialButton
     private lateinit var txtDownloadModelsLink: TextView
+    private lateinit var switchLivePreview: MaterialSwitch
 
     private lateinit var switchEnhancedIntelligence: MaterialSwitch
     private lateinit var containerEnhancedOptions: View
@@ -127,6 +128,13 @@ class MainActivity : AppCompatActivity() {
         btnImportPack = findViewById(R.id.btnImportPack)
         btnRemovePack = findViewById(R.id.btnRemovePack)
         txtDownloadModelsLink = findViewById(R.id.txtDownloadModelsLink)
+        switchLivePreview = findViewById(R.id.switchLivePreview)
+
+        val livePrefs = getSharedPreferences(DictationAccessibilityService.PREFS, Context.MODE_PRIVATE)
+        switchLivePreview.isChecked = livePrefs.getBoolean(DictationAccessibilityService.KEY_LIVE_PREVIEW, true)
+        switchLivePreview.setOnCheckedChangeListener { _, isChecked ->
+            livePrefs.edit().putBoolean(DictationAccessibilityService.KEY_LIVE_PREVIEW, isChecked).apply()
+        }
 
         switchEnhancedIntelligence = findViewById(R.id.switchEnhancedIntelligence)
         containerEnhancedOptions = findViewById(R.id.containerEnhancedOptions)
