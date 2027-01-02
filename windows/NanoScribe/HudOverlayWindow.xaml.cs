@@ -118,6 +118,43 @@ public partial class HudOverlayWindow : Window
         _targetLevel = Math.Clamp(level, 0f, 1f);
     }
 
+    public void UpdatePreviewByTokenIndex(bool visible, string status, string fullText, IReadOnlySet<int>? highlightIndices = null)
+    {
+        if (!visible)
+        {
+            PreviewCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        PreviewCard.Visibility = Visibility.Visible;
+        TxtPreviewStatus.Text = status;
+        TxtPreviewBody.Inlines.Clear();
+
+        if (string.IsNullOrEmpty(fullText))
+            return;
+
+        string[] tokens = fullText.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        // Find starting token index so we display roughly the trailing 600 chars without misaligning indices
+        int startIdx = tokens.Length;
+        int charCount = 0;
+        while (startIdx > 0 && charCount < 600)
+        {
+            startIdx--;
+            charCount += tokens[startIdx].Length + 1;
+        }
+
+        for (int i = startIdx; i < tokens.Length; i++)
+        {
+            if (i > startIdx) TxtPreviewBody.Inlines.Add(new Run(" "));
+            var run = new Run(tokens[i]);
+            if (highlightIndices != null && highlightIndices.Contains(i))
+            {
+                run.Background = _highlightBrush;
+                run.Foreground = _highlightFgBrush;
+            }
+            TxtPreviewBody.Inlines.Add(run);
+        }
+    }
+
     public void UpdatePreview(bool visible, string status, string text, IReadOnlySet<string>? highlightWords = null)
     {
         if (!visible)

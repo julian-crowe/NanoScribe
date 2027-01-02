@@ -88,9 +88,10 @@ class DictationAccessibilityService : AccessibilityService() {
     private val hybridRawSentences = mutableListOf<String>()
     private val hybridPolishedSentences = mutableMapOf<Int, String>()
     private val hybridSentenceCache = mutableMapOf<String, String>()
-    private val highlightExpiryMs = mutableMapOf<String, Long>()
+    // Keyed by 0-based token index in full (untruncated) text -> expiry timestamp
+    private val highlightExpiryByIdx = mutableMapOf<Int, Long>()
     private var livePartialDisplay = ""
-    private var lastDisplayedText = ""
+    private var lastFullDisplayedText = ""
     private var holdingPreviewUntilMs = 0L
     private val clearHighlightRunnable = Runnable { refreshPreviewDisplay() }
     private val dismissPreviewRunnable = Runnable {
@@ -318,9 +319,9 @@ class DictationAccessibilityService : AccessibilityService() {
         hybridRawSentences.clear()
         hybridPolishedSentences.clear()
         hybridSentenceCache.clear()
-        highlightExpiryMs.clear()
+        highlightExpiryByIdx.clear()
         livePartialDisplay = ""
-        lastDisplayedText = ""
+        lastFullDisplayedText = ""
         holdingPreviewUntilMs = 0L
         mainHandler.removeCallbacks(clearHighlightRunnable)
         mainHandler.removeCallbacks(dismissPreviewRunnable)
@@ -406,38 +407,7 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     private fun markDiffWords(before: String, after: String) {
-        if (before.trim() == after.trim()) return
-        val oldTokens = before.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val newTokens = after.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        val oldExactCounts = oldTokens.groupingBy { it }.eachCount().toMutableMap()
-        val now = System.currentTimeMillis()
-        var added = false
-
-        // 1. Highlight any token whose exact text (spelling, capitalization, or punctuation) is new/changed
-        for (tok in newTokens) {
-            val rem = oldExactCounts[tok] ?: 0
-            if (rem > 0) {
-                oldExactCounts[tok] = rem - 1
-            } else {
-                highlightExpiryMs[tok] = now + HIGHLIGHT_DURATION_MS
-                added = true
-            }
-        }
-
-        // 2. If Enhanced AI deleted filler/self-correction words ("Wednesday, no Thursday" -> "Thursday"),
-        // highlight the first token at the point of divergence so the user sees the edit!
-        if (!added && oldTokens.size != newTokens.size && newTokens.isNotEmpty()) {
-            var i = 0
-            while (i < oldTokens.size && i < newTokens.size && oldTokens[i] == newTokens[i]) i++
-            val targetIdx = i.coerceAtMost(newTokens.size - 1)
-            highlightExpiryMs[newTokens[targetIdx]] = now + HIGHLIGHT_DURATION_MS
-            added = true
-        }
-
-        if (added) {
-            mainHandler.removeCallbacks(clearHighlightRunnable)
-            mainHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS + 80L)
-        }
+        // Unified detection now happens inside detectScreenRevisions on full untruncated text.
     }
 
     private fun detectScreenRevisions(previous: String, current: String) {
@@ -446,26 +416,60 @@ class DictationAccessibilityService : AccessibilityService() {
         val newTokens = current.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (oldTokens.isEmpty() || newTokens.isEmpty()) return
 
-        // Compare overlapping prefix tokens; ignore purely newly spoken words appended at the tail.
-        // Skip the very last token of `previous` if it was just a growing prefix of the same word
-        // (e.g. "run" -> "running" while mid-word).
-        val overlap = minOf(oldTokens.size, newTokens.size)
+        // 1. Skip identical prefix (immune to scrolling and earlier unchanged sentences)
+        var p = 0
+        val minLen = minOf(oldTokens.size, newTokens.size)
+        while (p < minLen && oldTokens[p] == newTokens[p]) p++
+        if (p == oldTokens.size) return // Purely newly spoken words appended at the end — no highlight!
+
+        // 2. Compare only the changed region (up to where oldTokens ended) using LCS so an
+        // insertion/deletion never shifts & falsely highlights the rest of the sentence.
+        val oldRem = oldTokens.subList(p, oldTokens.size)
+        val compareNewLen = minOf(newTokens.size - p, oldRem.size + 4)
+        val newRem = newTokens.subList(p, p + compareNewLen)
+
+        // Small DP LCS on the changed tail (typically <= 15 tokens)
+        val m = oldRem.size
+        val n = newRem.size
+        if (m > 80 || n > 80) return
+        val dp = Array(m + 1) { IntArray(n + 1) }
+        for (i in m - 1 downTo 0) {
+            for (j in n - 1 downTo 0) {
+                dp[i][j] = if (oldRem[i] == newRem[j]) 1 + dp[i + 1][j + 1]
+                else maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        val matchedNew = BooleanArray(n)
+        var i = 0
+        var j = 0
+        while (i < m && j < n) {
+            when {
+                oldRem[i] == newRem[j] -> { matchedNew[j] = true; i++; j++ }
+                dp[i + 1][j] >= dp[i][j + 1] -> i++
+                else -> j++
+            }
+        }
+
         val now = System.currentTimeMillis()
         var added = false
-        for (i in 0 until overlap) {
-            val oldT = oldTokens[i]
-            val newT = newTokens[i]
-            if (oldT != newT) {
-                val isGrowingLastWord = (i == oldTokens.size - 1) &&
-                    newT.lowercase().startsWith(oldT.lowercase()) &&
-                    newT.length > oldT.length &&
+        for (k in 0 until n) {
+            if (!matchedNew[k]) {
+                val globalIdx = p + k
+                val newT = newRem[k]
+                // Skip mid-word growing prefix at the very last spoken token (e.g. "run" -> "running")
+                val isGrowingLastWord = (globalIdx == oldTokens.size - 1) &&
+                    newT.lowercase().startsWith(oldTokens.last().lowercase()) &&
+                    newT.length > oldTokens.last().length &&
                     newT.last().isLetter()
-                if (!isGrowingLastWord) {
-                    highlightExpiryMs[newT] = now + HIGHLIGHT_DURATION_MS
+                // Ignore purely appended new words after the last matched old token
+                val isAppendedAfterEnd = (p + k >= oldTokens.size) && (k == n - 1 || !matchedNew.sliceArray(k until n).any { it })
+                if (!isGrowingLastWord && !isAppendedAfterEnd) {
+                    highlightExpiryByIdx[globalIdx] = now + HIGHLIGHT_DURATION_MS
                     added = true
                 }
             }
         }
+
         if (added) {
             mainHandler.removeCallbacks(clearHighlightRunnable)
             mainHandler.postDelayed(clearHighlightRunnable, HIGHLIGHT_DURATION_MS + 80L)
@@ -475,7 +479,7 @@ class DictationAccessibilityService : AccessibilityService() {
     private fun refreshPreviewDisplay() {
         if (!isLivePreviewEnabled()) return
         if (uiState != UiState.RECORDING && uiState != UiState.FINALIZING && previewCard.visibility != View.VISIBLE) return
-        val combined = buildString {
+        val fullText = buildString {
             for (i in hybridRawSentences.indices) {
                 val seg = hybridPolishedSentences[i] ?: hybridRawSentences[i]
                 if (seg.isNotBlank()) {
@@ -487,33 +491,31 @@ class DictationAccessibilityService : AccessibilityService() {
                 if (isNotEmpty()) append(' ')
                 append(livePartialDisplay)
             }
-        }.takeLast(400)
+        }
 
-        detectScreenRevisions(lastDisplayedText, combined)
-        lastDisplayedText = combined
+        detectScreenRevisions(lastFullDisplayedText, fullText)
+        lastFullDisplayedText = fullText
 
         val now = System.currentTimeMillis()
-        highlightExpiryMs.entries.removeAll { it.value <= now }
+        highlightExpiryByIdx.entries.removeAll { it.value <= now }
 
-        val ssb = SpannableStringBuilder(combined)
-        if (highlightExpiryMs.isNotEmpty()) {
-            val matcher = Regex("\\S+").findAll(combined)
-            for (m in matcher) {
-                val exact = m.value
-                if (highlightExpiryMs.containsKey(exact)) {
-                    ssb.setSpan(
-                        BackgroundColorSpan(HIGHLIGHT_COLOR),
-                        m.range.first,
-                        m.range.last + 1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
-                    ssb.setSpan(
-                        ForegroundColorSpan(HIGHLIGHT_FG_COLOR),
-                        m.range.first,
-                        m.range.last + 1,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                    )
+        // Slice to trailing 400 chars while preserving exact token indices from fullText
+        val startOffset = (fullText.length - 400).coerceAtLeast(0)
+        val visibleText = fullText.substring(startOffset)
+        val ssb = SpannableStringBuilder(visibleText)
+
+        if (highlightExpiryByIdx.isNotEmpty()) {
+            var tokenIdx = 0
+            for (m in Regex("\\S+").findAll(fullText)) {
+                if (highlightExpiryByIdx.containsKey(tokenIdx) && m.range.last >= startOffset) {
+                    val s = (m.range.first - startOffset).coerceAtLeast(0)
+                    val e = (m.range.last + 1 - startOffset).coerceAtMost(visibleText.length)
+                    if (e > s) {
+                        ssb.setSpan(BackgroundColorSpan(HIGHLIGHT_COLOR), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        ssb.setSpan(ForegroundColorSpan(HIGHLIGHT_FG_COLOR), s, e, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
+                tokenIdx++
             }
         }
         txtPreviewBody.setText(ssb, TextView.BufferType.SPANNABLE)
@@ -566,16 +568,15 @@ class DictationAccessibilityService : AccessibilityService() {
                     insertTextIntoFocusedField(safeText)
                     val stillFocused = findFocusedEditableNode() != null && isKeyboardVisible()
                     if (previewOn && stillFocused) {
-                        markDiffWords(rawTranscript, safeText)
                         livePartialDisplay = safeText
                         hybridRawSentences.clear()
                         hybridPolishedSentences.clear()
-                        txtPreviewStatus.text = if (highlightExpiryMs.isNotEmpty()) "Enhanced AI Applied" else "Done"
-                        val holdMs = if (highlightExpiryMs.isNotEmpty()) 1600L else 500L
+                        refreshPreviewDisplay()
+                        txtPreviewStatus.text = if (highlightExpiryByIdx.isNotEmpty()) "Enhanced AI Applied" else "Done"
+                        val holdMs = if (highlightExpiryByIdx.isNotEmpty()) 1600L else 500L
                         holdingPreviewUntilMs = System.currentTimeMillis() + holdMs
                         setUiState(UiState.IDLE)
                         previewCard.visibility = View.VISIBLE
-                        refreshPreviewDisplay()
                         mainHandler.removeCallbacks(dismissPreviewRunnable)
                         mainHandler.postDelayed(dismissPreviewRunnable, holdMs)
                     } else if (uiState == UiState.FINALIZING) {

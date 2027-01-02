@@ -89,9 +89,10 @@ public partial class App : System.Windows.Application
     private readonly List<string> _hybridRawSentences = new();
     private readonly Dictionary<int, string> _hybridPolishedSentences = new();
     private readonly Dictionary<string, string> _hybridSentenceCache = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, DateTime> _highlightExpiry = new(StringComparer.Ordinal);
+    // Keyed by 0-based token index in full untruncated text -> expiry timestamp
+    private readonly Dictionary<int, DateTime> _highlightExpiryByIdx = new();
     private string _livePartialDisplay = string.Empty;
-    private string _lastDisplayedText = string.Empty;
+    private string _lastFullDisplayedText = string.Empty;
     private string _previewStatus = "Listening…";
     private System.Windows.Threading.DispatcherTimer? _highlightClearTimer;
     private CancellationTokenSource? _previewDismissCts;
@@ -108,9 +109,9 @@ public partial class App : System.Windows.Application
         _hybridRawSentences.Clear();
         _hybridPolishedSentences.Clear();
         _hybridSentenceCache.Clear();
-        _highlightExpiry.Clear();
+        _highlightExpiryByIdx.Clear();
         _livePartialDisplay = string.Empty;
-        _lastDisplayedText = string.Empty;
+        _lastFullDisplayedText = string.Empty;
         _previewStatus = "Listening…";
         bool previewOn = AppPreferences.LiveTranscriptPreview;
 
@@ -206,40 +207,7 @@ public partial class App : System.Windows.Application
 
     private void MarkDiffWords(string before, string after)
     {
-        var oldSet = new HashSet<string>(
-            before.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)
-                  .Select(w => w.Trim('.', ',', '!', '?', ';', ':', '"', '\'', '(', ')')),
-            StringComparer.OrdinalIgnoreCase);
-
-        DateTime expiry = DateTime.UtcNow.AddMilliseconds(1600);
-        bool added = false;
-        foreach (string w in after.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            string clean = w.Trim('.', ',', '!', '?', ';', ':', '"', '\'', '(', ')').ToLowerInvariant();
-            if (!string.IsNullOrEmpty(clean) && !oldSet.Contains(clean))
-            {
-                _highlightExpiry[clean] = expiry;
-                added = true;
-            }
-        }
-
-        if (added)
-        {
-            if (_highlightClearTimer == null)
-            {
-                _highlightClearTimer = new System.Windows.Threading.DispatcherTimer
-                {
-                    Interval = TimeSpan.FromMilliseconds(1680)
-                };
-                _highlightClearTimer.Tick += (_, _) =>
-                {
-                    _highlightClearTimer.Stop();
-                    RefreshPreviewDisplay();
-                };
-            }
-            _highlightClearTimer.Stop();
-            _highlightClearTimer.Start();
-        }
+        // Unified LCS revision detection now runs in DetectScreenRevisions on full untruncated text.
     }
 
     private void DetectScreenRevisions(string previous, string current)
@@ -249,31 +217,63 @@ public partial class App : System.Windows.Application
         string[] newTokens = current.Split(new[] { ' ', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
         if (oldTokens.Length == 0 || newTokens.Length == 0) return;
 
-        int overlap = Math.Min(oldTokens.Length, newTokens.Length);
-        DateTime expiry = DateTime.UtcNow.AddMilliseconds(1600);
-        bool added = false;
-        for (int i = 0; i < overlap; i++)
+        int p = 0;
+        int minLen = Math.Min(oldTokens.Length, newTokens.Length);
+        while (p < minLen && string.Equals(oldTokens[p], newTokens[p], StringComparison.Ordinal)) p++;
+        if (p == oldTokens.Length) return;
+
+        int m = oldTokens.Length - p;
+        int n = Math.Min(newTokens.Length - p, m + 4);
+        if (m <= 0 || n <= 0 || m > 80 || n > 80) return;
+
+        int[,] dp = new int[m + 1, n + 1];
+        for (int i = m - 1; i >= 0; i--)
         {
-            string oldT = oldTokens[i];
-            string newT = newTokens[i];
-            if (!string.Equals(oldT, newT, StringComparison.Ordinal))
+            for (int j = n - 1; j >= 0; j--)
             {
-                bool isGrowingLastWord = (i == oldTokens.Length - 1) &&
-                    newT.StartsWith(oldT, StringComparison.OrdinalIgnoreCase) &&
-                    newT.Length > oldT.Length &&
-                    char.IsLetter(newT[^1]);
-                if (!isGrowingLastWord)
-                {
-                    _highlightExpiry[newT] = expiry;
-                    added = true;
-                }
+                dp[i, j] = string.Equals(oldTokens[p + i], newTokens[p + j], StringComparison.Ordinal)
+                    ? 1 + dp[i + 1, j + 1]
+                    : Math.Max(dp[i + 1, j], dp[i, j + 1]);
             }
         }
 
-        if (added)
+        bool[] matchedNew = new bool[n];
+        int oi = 0, nj = 0;
+        while (oi < m && nj < n)
         {
-            ScheduleHighlightClear();
+            if (string.Equals(oldTokens[p + oi], newTokens[p + nj], StringComparison.Ordinal))
+            {
+                matchedNew[nj] = true;
+                oi++;
+                nj++;
+            }
+            else if (dp[oi + 1, nj] >= dp[oi, nj + 1]) oi++;
+            else nj++;
         }
+
+        DateTime expiry = DateTime.UtcNow.AddMilliseconds(1600);
+        bool added = false;
+        for (int k = 0; k < n; k++)
+        {
+            if (matchedNew[k]) continue;
+            int globalIdx = p + k;
+            string newT = newTokens[globalIdx];
+            bool isGrowingLastWord = (globalIdx == oldTokens.Length - 1) &&
+                newT.StartsWith(oldTokens[^1], StringComparison.OrdinalIgnoreCase) &&
+                newT.Length > oldTokens[^1].Length &&
+                char.IsLetter(newT[^1]);
+            bool anyMatchAfter = false;
+            for (int r = k + 1; r < n; r++) if (matchedNew[r]) { anyMatchAfter = true; break; }
+            bool isAppendedAfterEnd = (globalIdx >= oldTokens.Length) && !anyMatchAfter;
+
+            if (!isGrowingLastWord && !isAppendedAfterEnd)
+            {
+                _highlightExpiryByIdx[globalIdx] = expiry;
+                added = true;
+            }
+        }
+
+        if (added) ScheduleHighlightClear();
     }
 
     private void ScheduleHighlightClear()
@@ -306,15 +306,15 @@ public partial class App : System.Windows.Application
         }
         if (!string.IsNullOrWhiteSpace(_livePartialDisplay)) parts.Add(_livePartialDisplay);
 
-        string combined = string.Join(" ", parts);
-        DetectScreenRevisions(_lastDisplayedText, combined);
-        _lastDisplayedText = combined;
+        string fullText = string.Join(" ", parts);
+        DetectScreenRevisions(_lastFullDisplayedText, fullText);
+        _lastFullDisplayedText = fullText;
 
         DateTime now = DateTime.UtcNow;
-        var expired = _highlightExpiry.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList();
-        foreach (var k in expired) _highlightExpiry.Remove(k);
+        var expired = _highlightExpiryByIdx.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList();
+        foreach (var k in expired) _highlightExpiryByIdx.Remove(k);
 
-        _hud?.UpdatePreview(true, _previewStatus, combined, _highlightExpiry.Keys.ToHashSet(StringComparer.Ordinal));
+        _hud?.UpdatePreviewByTokenIndex(true, _previewStatus, fullText, _highlightExpiryByIdx.Keys.ToHashSet());
     }
 
     private async void OnHotkeyReleased()
@@ -427,12 +427,11 @@ public partial class App : System.Windows.Application
 
                     if (previewOn)
                     {
-                        MarkDiffWords(rawTranscript, finalTranscript);
                         _hybridRawSentences.Clear();
                         _hybridPolishedSentences.Clear();
                         _livePartialDisplay = finalTranscript;
-                        _previewStatus = _highlightExpiry.Count > 0 ? "Enhanced AI Applied" : "Done";
                         RefreshPreviewDisplay();
+                        _previewStatus = _highlightExpiryByIdx.Count > 0 ? "Enhanced AI Applied" : "Done";
                         keepPreviewBriefly = true;
                     }
                 }
@@ -446,7 +445,7 @@ public partial class App : System.Windows.Application
                 _hud?.SetState(HudState.Idle, keepPreviewVisible: true);
                 var cts = new CancellationTokenSource();
                 _previewDismissCts = cts;
-                int holdMs = _highlightExpiry.Count > 0 ? 1500 : 450;
+                int holdMs = _highlightExpiryByIdx.Count > 0 ? 1500 : 450;
                 _ = Task.Delay(holdMs, cts.Token).ContinueWith(_ =>
                 {
                     if (!cts.IsCancellationRequested)
