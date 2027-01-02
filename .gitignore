@@ -9,6 +9,7 @@
 !.gitignore
 !README.md
 !LICENSE
+!TINYASR_COMMIT
 !build.gradle.kts
 !settings.gradle.kts
 !gradle.properties

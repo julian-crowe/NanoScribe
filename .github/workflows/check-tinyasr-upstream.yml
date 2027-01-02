@@ -1,0 +1,86 @@
+name: Check TinyASR Upstream
+
+on:
+  schedule:
+    - cron: "0 9 * * 1" # Every Monday at 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check-upstream:
+    name: Check dkaraush/tinyasr for new commits
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout NanoScribe
+        uses: actions/checkout@v5
+
+      - name: Compare pinned TINYASR_COMMIT with upstream HEAD
+        id: compare
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PINNED="$(tr -d '[:space:]' < TINYASR_COMMIT)"
+          LATEST="$(gh api repos/dkaraush/tinyasr/commits/HEAD --jq '.sha')"
+          echo "pinned=$PINNED" >> "$GITHUB_OUTPUT"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
+          echo "short_latest=${LATEST:0:7}" >> "$GITHUB_OUTPUT"
+
+          if [ "$PINNED" = "$LATEST" ]; then
+            echo "ahead_by=0" >> "$GITHUB_OUTPUT"
+            echo "TinyASR is already up to date at $PINNED."
+            exit 0
+          fi
+
+          AHEAD="$(gh api "repos/dkaraush/tinyasr/compare/${PINNED}...${LATEST}" --jq '.ahead_by')"
+          echo "ahead_by=$AHEAD" >> "$GITHUB_OUTPUT"
+          echo "Upstream dkaraush/tinyasr is ahead by $AHEAD commit(s): ${PINNED:0:7} -> ${LATEST:0:7}"
+
+          gh api "repos/dkaraush/tinyasr/compare/${PINNED}...${LATEST}" \
+            --jq '.commits[] | "- [`\(.sha[0:7])`](https://github.com/dkaraush/tinyasr/commit/\(.sha)) (\(.commit.author.date[0:10])): \(.commit.message | split("\n")[0])"' \
+            > /tmp/upstream_commits.md
+
+      - name: Open or update Pull Request
+        if: steps.compare.outputs.ahead_by != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PINNED: ${{ steps.compare.outputs.pinned }}
+          LATEST: ${{ steps.compare.outputs.latest }}
+          SHORT_LATEST: ${{ steps.compare.outputs.short_latest }}
+          AHEAD: ${{ steps.compare.outputs.ahead_by }}
+        run: |
+          BRANCH="chore/update-tinyasr"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          echo "$LATEST" > TINYASR_COMMIT
+          git add TINYASR_COMMIT
+          git commit -m "chore(deps): update TinyASR to ${SHORT_LATEST} (${AHEAD} upstream commits)"
+          git push --force origin "$BRANCH"
+
+          cat > /tmp/pr_body.md <<EOF
+          ## 🔄 Upstream TinyASR Update (\`${PINNED:0:7}\` → \`${SHORT_LATEST}\`)
+
+          \`dkaraush/tinyasr\` has **${AHEAD} new commit(s)** since NanoScribe's pinned version.
+
+          ### New Upstream Commits
+          $(cat /tmp/upstream_commits.md)
+
+          ---
+          > [!NOTE]
+          > - **Full CI Verification:** Both **Android APK** and **Windows 11** builds run automatically on this PR.
+          > - **No Auto-Merge / No Auto-Release:** Merging this PR updates \`TINYASR_COMMIT\` on \`main\` only—it does **not** create a tag or publish a GitHub Release. Cut a new \`v2.x.x\` release with curated release notes whenever you're ready.
+          EOF
+
+          TITLE="chore(deps): update TinyASR to ${SHORT_LATEST} (${AHEAD} new commits)"
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body-file /tmp/pr_body.md
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/pr_body.md
+          fi

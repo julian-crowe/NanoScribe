@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,6 @@ permissions:
 
 env:
   TINYASR_REPO: https://github.com/dkaraush/tinyasr.git
-  TINYASR_COMMIT: c2e03f26442ab2e4b9e14c3919a85eede2f86d84
   LLAMA_CPP_REPO: https://github.com/ggml-org/llama.cpp.git
   LLAMA_CPP_TAG: b13852
 
@@ -44,6 +46,8 @@ jobs:
 
       - name: Fetch pinned tinyasr source & English/VAD models
         run: |
+          TINYASR_COMMIT="$(tr -d '[:space:]' < TINYASR_COMMIT)"
+          echo "Using pinned tinyasr commit: $TINYASR_COMMIT"
           mkdir -p third_party/tinyasr app/src/main/assets
           git -C third_party/tinyasr init
           git -C third_party/tinyasr remote add origin "$TINYASR_REPO"

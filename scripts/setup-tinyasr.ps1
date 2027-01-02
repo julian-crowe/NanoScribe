@@ -5,13 +5,13 @@
 #>
 $ErrorActionPreference = "Stop"
 
+$RootDir       = Split-Path -Parent $PSScriptRoot
 $TinyAsrRepo   = "https://github.com/dkaraush/tinyasr.git"
-$TinyAsrCommit = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84"
+$TinyAsrCommit = (Get-Content (Join-Path $RootDir "TINYASR_COMMIT") -Raw).Trim()
 $LlamaCppRepo  = "https://github.com/ggml-org/llama.cpp.git"
 $LlamaCppTag   = "b13852"
 $LlamaWinUrl   = "https://github.com/ggml-org/llama.cpp/releases/download/$LlamaCppTag/llama-$LlamaCppTag-bin-win-cpu-x64.zip"
 
-$RootDir     = Split-Path -Parent $PSScriptRoot
 $TinyAsrDir  = Join-Path $RootDir "third_party\tinyasr"
 $LlamaCppDir = Join-Path $RootDir "third_party\llama.cpp"
 $LlamaWinDir = Join-Path $RootDir "third_party\llama-win-x64"
